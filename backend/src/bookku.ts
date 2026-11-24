@@ -1,0 +1,203 @@
+import express, { Router } from "express";
+import type { Pool, PoolClient } from "pg";
+import { decodeBookkuImage } from "./bookku-images.js";
+import { ApiError } from "./api-error.js";
+import { originGuard, requireUser, type AuthConfig } from "./auth.js";
+
+type Queryable = Pool | PoolClient;
+const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const moods = ["", "기뻐요", "신나요", "궁금해요", "슬퍼요"];
+
+function invalid(message: string): never {
+  throw new ApiError(400, "INVALID_INPUT", message);
+}
+
+function missing(): never {
+  throw new ApiError(404, "NOT_FOUND", "요청한 항목을 찾을 수 없습니다.");
+}
+
+function id(value: unknown) {
+  if (typeof value !== "string" || !validId.test(value)) invalid("항목 주소가 올바르지 않습니다.");
+  return value;
+}
+
+function string(value: unknown, max: number, required = false) {
+  if (typeof value !== "string" || value.includes("\0") || value.trim().length > max || (required && !value.trim())) invalid("입력한 내용을 확인해 주세요.");
+  return value.trim();
+}
+
+function integer(value: unknown, min: number, max: number) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) invalid("쪽수를 확인해 주세요.");
+  return value;
+}
+
+async function transaction<T>(pool: Pool, owner: string, work: (db: PoolClient) => Promise<T>) {
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    await db.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [owner]);
+    const result = await work(db);
+    await db.query("COMMIT");
+    return result;
+  } catch (error) {
+    await db.query("ROLLBACK");
+    throw error;
+  } finally {
+    db.release();
+  }
+}
+
+async function attach(db: Queryable, owner: string, attachment: unknown) {
+  if (attachment == null || attachment === "") return null;
+  if (typeof attachment !== "string") invalid("PNG 또는 JPEG 이미지를 사용해 주세요.");
+  const { mime, bytes } = decodeBookkuImage(attachment);
+  const result = await db.query("INSERT INTO images (user_id, mime, bytes) VALUES ($1, $2, $3) RETURNING id", [owner, mime, bytes]);
+  return result.rows[0].id as string;
+}
+
+async function balance(db: Queryable, owner: string) {
+  const { rows: [row] } = await db.query<{ coins: number; earnedDays: number }>(`
+    SELECT (count(*) * 10 - COALESCE((SELECT sum(paid) FROM inventory WHERE user_id = $1), 0))::int AS coins,
+      count(*)::int AS "earnedDays"
+    FROM attendance_rewards WHERE user_id = $1`, [owner]);
+  return row;
+}
+
+export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
+  const router = Router();
+  router.use(originGuard(auth), requireUser(pool, auth.cookieName), express.json({ limit: "6mb" }));
+
+  router.post("/visit", async (_request, response) => {
+    await pool.query(`INSERT INTO visits (user_id) VALUES ($1)
+      ON CONFLICT (user_id) DO UPDATE SET last_visit = clock_timestamp(), cycle =
+        CASE WHEN visits.last_visit < clock_timestamp() - interval '72 hours'
+          THEN gen_random_uuid() ELSE visits.cycle END
+      WHERE visits.last_visit < clock_timestamp() - interval '1 minute'`, [response.locals.user.id]);
+    response.status(204).end();
+  });
+
+  router.get("/", async (_request, response) => {
+    const owner = response.locals.user.id;
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const books = await client.query(`SELECT b.id, title, author, total_pages, cover_id, featured_slot, created_at,
+        COALESCE((SELECT max(last_page) FROM reading_records WHERE book_id = b.id), 0)::int AS current_page
+        FROM books b WHERE user_id = $1 ORDER BY created_at DESC, id`, [owner]);
+      const records = await client.query(`SELECT r.id, r.book_id, (r.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day, r.last_page, r.text, r.mood, r.drawing_id, r.photo_id,
+        COALESCE(p.pages_read, 0)::int AS pages_read FROM reading_records r
+        LEFT JOIN reading_record_progress p ON p.id = r.id WHERE r.user_id = $1 ORDER BY r.created_at DESC, r.id DESC`, [owner]);
+      const furniture = await client.query(`SELECT f.*, (f.price = 0 AND f.attendance_required = 0 OR i.item_id IS NOT NULL) AS owned
+        FROM furniture f LEFT JOIN inventory i ON i.item_id = f.id AND i.user_id = $1 ORDER BY price, id`, [owner]);
+      const room = await client.query("SELECT category, item_id FROM room WHERE user_id = $1", [owner]);
+      const rewards = await balance(client, owner);
+      await client.query("COMMIT");
+      response.json({ books: books.rows, records: records.rows, furniture: furniture.rows, room: Object.fromEntries(room.rows.map(({ category, item_id }) => [category, item_id])), ...rewards });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+
+  router.get("/images/:id", async (request, response) => {
+    const { rows: [image] } = await pool.query("SELECT mime, bytes FROM images WHERE id = $1 AND user_id = $2", [id(request.params.id), response.locals.user.id]);
+    if (!image) missing();
+    response.type(image.mime).send(image.bytes);
+  });
+
+  router.post("/books", async (request, response) => {
+    const owner = response.locals.user.id;
+    const book = id(request.body?.id);
+    const title = string(request.body?.title, 150, true);
+    const author = string(request.body?.author ?? "", 100);
+    const pages = integer(request.body?.pages, 1, 100000);
+    await transaction(pool, owner, async (db) => {
+      const existing = await db.query("SELECT 1 FROM books WHERE id = $1 AND user_id = $2", [book, owner]);
+      if (existing.rowCount) return;
+      const cover = await attach(db, owner, request.body?.cover);
+      await db.query("INSERT INTO books (id, user_id, title, author, total_pages, cover_id) VALUES ($1,$2,$3,$4,$5,$6)", [book, owner, title, author, pages, cover]);
+    });
+    response.status(201).json({ id: book });
+  });
+
+  router.post("/records", async (request, response) => {
+    const owner = response.locals.user.id;
+    const record = id(request.body?.id);
+    const book = id(request.body?.book);
+    const edit = request.body?.edit === true;
+    const note = string(request.body?.text ?? "", 6000);
+    const mood = string(request.body?.mood ?? "", 10);
+    if (!moods.includes(mood)) invalid("감정 스티커를 확인해 주세요.");
+    await transaction(pool, owner, async (db) => {
+      const { rows: [existing] } = await db.query("SELECT * FROM reading_records WHERE id = $1 AND user_id = $2 AND book_id = $3", [record, owner, book]);
+      if (edit && !existing) missing();
+      if (!edit && existing) return;
+      const { rows: [ownedBook] } = await db.query("SELECT total_pages FROM books WHERE id = $1 AND user_id = $2", [book, owner]);
+      if (!ownedBook) missing();
+      const lastPage = request.body?.lastPage == null ? null : integer(request.body.lastPage, 1, ownedBook.total_pages);
+      if (lastPage !== null) {
+        const { rows: [bounds] } = await db.query(`WITH position AS (SELECT created_at FROM reading_records WHERE id = $2 AND book_id = $1)
+          SELECT max(last_page) FILTER (WHERE NOT $3::boolean OR (created_at, id) < ((SELECT created_at FROM position), $2)) AS previous,
+          min(last_page) FILTER (WHERE $3::boolean AND (created_at, id) > ((SELECT created_at FROM position), $2)) AS following
+          FROM reading_records WHERE book_id = $1 AND id <> $2`, [book, record, edit]);
+        if (lastPage < (bounds.previous ?? 1) || lastPage > (bounds.following ?? ownedBook.total_pages)) invalid("앞뒤 기록 사이의 쪽수를 입력해 주세요.");
+      }
+      const drawing = request.body?.drawing === undefined ? existing?.drawing_id ?? null : await attach(db, owner, request.body.drawing);
+      const photo = request.body?.photo === undefined ? existing?.photo_id ?? null : await attach(db, owner, request.body.photo);
+      if (lastPage === null && !note && !mood && !drawing && !photo) invalid("쪽수나 감상을 남겨 주세요.");
+      if (existing) {
+        await db.query("UPDATE reading_records SET last_page = $2, text = $3, mood = $4, drawing_id = $5, photo_id = $6 WHERE id = $1",
+          [record, lastPage, note, mood, drawing, photo]);
+        const removed = [existing.drawing_id, existing.photo_id].filter((image) => image && image !== drawing && image !== photo);
+        await db.query("DELETE FROM images WHERE user_id = $1 AND id = ANY($2::uuid[])", [owner, removed]);
+      } else {
+        await db.query("INSERT INTO reading_records (id, user_id, book_id, last_page, text, mood, drawing_id, photo_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+          [record, owner, book, lastPage, note, mood, drawing, photo]);
+      }
+      await db.query(`INSERT INTO attendance_rewards (user_id, day)
+        SELECT DISTINCT user_id, day FROM reading_record_progress WHERE user_id = $1 AND pages_read > 0 ON CONFLICT DO NOTHING`, [owner]);
+      await db.query(`INSERT INTO inventory (user_id, item_id, paid)
+        SELECT $1, id, 0 FROM furniture WHERE attendance_required > 0
+        AND attendance_required <= (SELECT count(*) FROM attendance_rewards WHERE user_id = $1) ON CONFLICT DO NOTHING`, [owner]);
+    });
+    response.status(204).end();
+  });
+
+  router.post("/featured", async (request, response) => {
+    const owner = response.locals.user.id;
+    const slot = integer(request.body?.slot, 1, 3);
+    const book = request.body?.book == null ? null : id(request.body.book);
+    await transaction(pool, owner, async (db) => {
+      await db.query("UPDATE books SET featured_slot = NULL WHERE user_id = $1 AND featured_slot = $2", [owner, slot]);
+      if (book && !(await db.query("UPDATE books SET featured_slot = $3 WHERE user_id = $1 AND id = $2", [owner, book, slot])).rowCount) missing();
+    });
+    response.status(204).end();
+  });
+
+  router.post("/furniture/:action", async (request, response) => {
+    const owner = response.locals.user.id;
+    const item = string(request.body?.item, 60, true);
+    const action = request.params.action;
+    if (action !== "buy" && action !== "apply") missing();
+    await transaction(pool, owner, async (db) => {
+      const { rows: [entry] } = await db.query(`SELECT f.*, EXISTS (SELECT 1 FROM inventory WHERE user_id = $1 AND item_id = f.id) AS owned
+        FROM furniture f WHERE id = $2`, [owner, item]);
+      if (!entry) missing();
+      const owned = entry.owned || (entry.price === 0 && entry.attendance_required === 0);
+      if (action === "apply") {
+        if (!owned) throw new ApiError(409, "ITEM_NOT_OWNED", "보유한 가구만 적용할 수 있어요.");
+        await db.query(`INSERT INTO room (user_id, category, item_id) VALUES ($1,$2,$3)
+          ON CONFLICT (user_id, category) DO UPDATE SET item_id = excluded.item_id`, [owner, entry.category, item]);
+      } else if (!owned) {
+        if (entry.attendance_required) throw new ApiError(409, "ATTENDANCE_REQUIRED", "출석 보상으로 받을 수 있는 가구예요.");
+        if ((await balance(db, owner)).coins < entry.price) throw new ApiError(409, "INSUFFICIENT_COINS", "코인이 부족해요.");
+        await db.query("INSERT INTO inventory (user_id, item_id, paid) VALUES ($1,$2,$3)", [owner, item, entry.price]);
+      }
+    });
+    response.status(204).end();
+  });
+
+  return router;
+}

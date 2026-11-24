@@ -1,0 +1,33 @@
+{
+  "name": "@pwa-starter/backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --import tsx --watch src/dev.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "start": "node --env-file-if-exists=../.env dist/index.js",
+    "test": "node --env-file-if-exists=../.env --import tsx --test test/*.test.ts",
+    "db:create": "node --env-file-if-exists=../.env --import tsx src/db-cli.ts create",
+    "db:migrate": "node --env-file-if-exists=../.env --import tsx src/db-cli.ts migrate",
+    "db:migrate:test": "node --env-file-if-exists=../.env --import tsx src/db-cli.ts migrate-test",
+    "db:seed": "node --env-file-if-exists=../.env --import tsx src/db-cli.ts seed",
+    "db:expire-sessions": "node --env-file-if-exists=../.env --import tsx src/db-cli.ts expire-sessions",
+    "db:promote-admin": "node --env-file-if-exists=../.env --import tsx src/db-cli.ts promote-admin",
+    "start:production": "node --env-file-if-exists=../.env dist/production.js",
+    "push:keys": "web-push generate-vapid-keys --json",
+    "db:expire-push": "node --env-file-if-exists=../.env --import tsx src/db-cli.ts expire-push"
+  },
+  "dependencies": {
+    "express": "^5.2.0",
+    "pg": "^8.23.1",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
+    "@types/web-push": "^3.6.4",
+    "tsx": "^4.20.0"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "pwa-starter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "engines": {
+    "node": "^22.13.0",
+    "npm": "^10.9.0"
+  },
+  "packageManager": "npm@10.9.3",
+  "scripts": {
+    "dev": "npm run dev -w frontend",
+    "dev:full": "concurrently --kill-others --names api,web \"npm run dev -w backend\" \"npm run dev -w frontend -- --mode full\"",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces",
+    "build": "npm run build --workspaces",
+    "test": "npm test --workspaces --if-present",
+    "db:create": "npm run db:create -w backend --",
+    "db:migrate": "npm run db:migrate -w backend --",
+    "db:migrate:test": "npm run db:migrate:test -w backend --",
+    "db:seed": "npm run db:seed -w backend --",
+    "db:expire-sessions": "npm run db:expire-sessions -w backend",
+    "db:promote-admin": "npm run db:promote-admin -w backend --",
+    "starter:init": "node scripts/init.mjs",
+    "start:production": "npm run start:production -w backend",
+    "test:e2e": "playwright test",
+    "push:keys": "npm run push:keys -w backend",
+    "db:expire-push": "npm run db:expire-push -w backend"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@playwright/test": "^1.65.1",
+    "concurrently": "^9.2.0",
+    "eslint": "^10.0.0",
+    "eslint-plugin-react-hooks": "^7.0.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.0"
+  }
+}

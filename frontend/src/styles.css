@@ -1,0 +1,235 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Gangwon Education Modu";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2201-2@1.0/GangwonEdu_OTFLightA.woff") format("woff");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Gangwon Education Modu";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2201-2@1.0/GangwonEdu_OTFBoldA.woff") format("woff");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --font-sans: "Gangwon Education Modu", system-ui, "Noto Sans KR", sans-serif;
+  --spacing: 0.25rem;
+  --radius-control: 0.625rem;
+  --radius-panel: 1.25rem;
+  --shadow-panel: 0 2px 8px rgb(15 23 42 / 0.08);
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f1f5f9;
+  --surface: #fff;
+  --subtle: #f8fafc;
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #cbd5e1;
+  --accent: var(--accent-light);
+  --on-accent: #fff;
+  --danger: #b91c1c;
+  --layer-navigation: 10;
+  --layer-notification: 30;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #0f172a;
+    --surface: #1e293b;
+    --subtle: #162133;
+    --ink: #f8fafc;
+    --muted: #cbd5e1;
+    --line: #475569;
+    --accent: var(--accent-dark);
+    --on-accent: #0f172a;
+    --danger: #fca5a5;
+}
+
+@layer base {
+  body { @apply bg-canvas font-sans text-ink; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  button:enabled { cursor: pointer; }
+  button:disabled { opacity: 0.55; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility panel {
+  @apply rounded-panel border border-line bg-surface shadow-panel;
+}
+
+@utility control {
+  @apply min-h-11 rounded-control;
+}
+
+.app-layout {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+@media (min-width: 40rem) {
+  .app-layout {
+    padding-left: max(2rem, env(safe-area-inset-left));
+    padding-right: max(2rem, env(safe-area-inset-right));
+  }
+}
+
+.toast-stack {
+  position: fixed;
+  inset-inline-end: max(1rem, env(safe-area-inset-right));
+  inset-block-end: max(1rem, env(safe-area-inset-bottom));
+  width: min(calc(100% - 2rem), 26rem);
+  z-index: var(--layer-notification);
+  display: grid;
+  gap: 0.5rem;
+}
+
+.overlay {
+  inset: 0;
+  margin: auto;
+  width: min(calc(100% - 2rem), 34rem);
+  max-height: none;
+  max-width: none;
+  overflow: visible;
+  background: transparent;
+}
+
+.overlay-panel {
+  max-height: calc(var(--overlay-height, 100dvh) - max(2rem, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+}
+
+.overlay--sheet {
+  inset-block-start: auto;
+  width: min(100%, 44rem);
+}
+
+.overlay--sheet .overlay-panel {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.overlay--fullscreen {
+  width: 100%;
+  height: var(--overlay-height, 100dvh);
+}
+
+.overlay--fullscreen .overlay-panel {
+  height: 100%;
+  max-height: 100%;
+  border: 0;
+  border-radius: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.feedback-modal {
+  width: min(calc(100% - 2rem), 19rem);
+}
+
+.feedback-modal .overlay-panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #e6d7c5;
+  border-radius: 1.4rem;
+  background: #fffaf2;
+  color: #5c321d;
+  box-shadow: 0 .35rem 1.25rem #432a252e;
+}
+
+.feedback-modal header {
+  display: block;
+  min-height: 0;
+  padding: 1rem 2rem 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  text-align: center;
+}
+
+.feedback-modal-art {
+  width: min(8rem, 100%);
+  height: 6rem;
+  margin: 0 auto .5rem;
+  object-fit: contain;
+}
+
+.feedback-modal h2 {
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.feedback-modal header p {
+  margin-top: .3rem;
+  color: #774b35;
+  font-size: .925rem;
+}
+
+.feedback-modal .overlay-close-icon {
+  position: absolute;
+  inset: .55rem .55rem auto auto;
+  min-height: 2rem;
+  width: 2rem;
+  height: 2rem;
+  border-color: #efdaaa;
+  color: inherit;
+}
+
+.feedback-modal .overlay-close-icon span {
+  width: .85rem;
+}
+
+.feedback-modal footer {
+  flex-wrap: nowrap;
+  justify-content: center;
+  border-top: 0;
+  padding: .9rem 1.25rem 1rem;
+}
+
+.feedback-modal footer button {
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: .35rem .65rem;
+  flex: 1;
+  border-radius: 999px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.feedback-modal .feedback-modal-confirm {
+  border-color: #f1ae23;
+  background: linear-gradient(#ffe788, #ffcb38);
+  color: #51300b;
+}
+
+.feedback-modal .feedback-modal-confirm:only-child {
+  max-width: 11rem;
+}
+
+.feedback-modal .feedback-modal-cancel {
+  border-color: #bdddf6;
+  background: linear-gradient(#eef8ff, #cfe8fc);
+  color: #214c72;
+}

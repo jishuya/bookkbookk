@@ -1,0 +1,9 @@
+{
+  "name": "북끄북끄",
+  "description": "책을 읽고, 나만의 방식으로 끄적여요.",
+  "id": "bookku-bookku",
+  "themeColor": "#fff0db",
+  "darkThemeColor": "#ffb096",
+  "storagePrefix": "bookku",
+  "cachePrefix": "bookku-bookku"
+}

@@ -1,0 +1,114 @@
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { trackOverlay } from "./overlay-history";
+import { Button } from "./ui";
+
+const stack: HTMLDialogElement[] = [];
+let previousOverflow = "";
+
+export type OverlayProps = {
+  title: string;
+  description?: string;
+  kind?: "modal" | "sheet" | "fullscreen";
+  className?: string;
+  illustration?: ReactNode;
+  busy?: boolean;
+  escape?: boolean;
+  backdrop?: boolean;
+  closeButton?: boolean;
+  closeIcon?: boolean;
+  historyEntry?: boolean;
+  onClose: () => void;
+  children?: ReactNode;
+  footer?: ReactNode;
+};
+
+export function Overlay({
+  title, description, kind = "modal", className, illustration, busy = false,
+  escape = true, backdrop = true, closeButton = true, closeIcon = false, historyEntry = true, onClose, children, footer,
+}: OverlayProps) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const ref = useRef<HTMLDialogElement>(null);
+  const backAction = useRef(() => {});
+  const outside = useRef(false);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const trigger = document.activeElement;
+    if (!stack.length) {
+      previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    stack.push(dialog);
+    dialog.showModal();
+
+    const viewport = window.visualViewport;
+    function resize() {
+      dialog?.style.setProperty("--overlay-height", `${viewport?.height ?? window.innerHeight}px`);
+    }
+    resize();
+    viewport?.addEventListener("resize", resize);
+    return () => {
+      viewport?.removeEventListener("resize", resize);
+      const index = stack.indexOf(dialog);
+      const wasTop = index === stack.length - 1;
+      if (index !== -1) stack.splice(index, 1);
+      dialog.close();
+      if (!stack.length) document.body.style.overflow = previousOverflow;
+      if (wasTop && trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, []);
+
+  useEffect(() => {
+    backAction.current = () => {
+      if (!busy && stack.at(-1) === ref.current) onClose();
+    };
+  }, [busy, onClose]);
+
+  useEffect(() => historyEntry ? trackOverlay(() => backAction.current()) : undefined, [historyEntry]);
+
+  function dismiss(allowed: boolean) {
+    if (allowed && !busy && stack.at(-1) === ref.current) onClose();
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      className={`overlay overlay--${kind} text-ink backdrop:bg-black/55 ${className ?? ""}`}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
+      aria-busy={busy || undefined}
+      onCancel={(event) => { event.preventDefault(); dismiss(escape); }}
+      onPointerDown={(event) => { outside.current = event.target === event.currentTarget; }}
+      onClick={(event) => {
+        if (outside.current && event.target === event.currentTarget) dismiss(backdrop);
+        outside.current = false;
+      }}
+    >
+      <div className="overlay-panel panel flex flex-col">
+        <header className="flex items-start justify-between gap-3 px-5 pt-5">
+          <div className="min-w-0">
+            {illustration}
+            <h2 id={titleId} className="text-xl font-semibold wrap-anywhere">{title}</h2>
+            {description && <p id={descriptionId} className="mt-2 whitespace-pre-wrap wrap-anywhere text-muted">{description}</p>}
+          </div>
+          {closeButton && <Button variant="secondary" className={closeIcon ? "overlay-close-icon" : undefined}
+            aria-label={closeIcon ? "닫기" : undefined} disabled={busy} onClick={() => dismiss(true)}>
+            {closeIcon ? <span aria-hidden="true" /> : "닫기"}
+          </Button>}
+        </header>
+        {(!illustration || children != null) && (
+          <div className="min-h-0 overflow-auto overscroll-contain px-5 py-4">{children}</div>
+        )}
+        {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4">{footer}</footer>}
+      </div>
+    </dialog>
+  );
+}
+
+export function LoadingOverlay({ title = "작업 중" }: { title?: string }) {
+  return <Overlay title={title} busy closeButton={false} onClose={() => {}}>
+    <p role="status">잠시 기다려 주세요.</p>
+  </Overlay>;
+}

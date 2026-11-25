@@ -52,7 +52,8 @@ export function AppRoutes() {
         <Route path="/books/:id" element={<BookDetail />} />
         <Route path="/record" element={<RecordEntry background={<Cafe />} />} />
         <Route path="/record/:bookId" element={<RecordPage />} />
-        <Route path="/decorate" element={<Decorate />} />
+        <Route path="/decorate" element={<Decorate key="editor" />} />
+        <Route path="/decorate/shop" element={<Decorate key="shop" shop />} />
         <Route path="/journal" element={<Journal />} />
       </Route>
       {Examples && <Route path="/dev/components" element={<Suspense fallback={<p role="status">불러오는 중…</p>}><Examples /></Suspense>} />}

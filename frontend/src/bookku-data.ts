@@ -26,10 +26,13 @@ export type Reading = {
 
 export const categories = {
   shelf: ["📚", "책장"], sofa: ["🛋️", "소파"], table: ["🪵", "테이블"],
-  plant: ["🪴", "화분"], light: ["💡", "조명"], wall: ["🏠", "벽지"],
-  rug: ["🧶", "러그"], decor: ["🧸", "장식품"],
+  plant: ["🪴", "화분"], wall: ["🏠", "벽지"],
+  rug: ["🧶", "러그"], decor: ["🧸", "캐릭터"],
+  awning: ["⛱️", "어닝"], signboard: ["🪧", "간판"], floor: ["🪵", "바닥"],
+  background: ["🌿", "배경"], button: ["🔘", "버튼"], ornament: ["✨", "소품"],
 };
 export type Category = keyof typeof categories;
+export type FurniturePosition = { x: number; y: number; scale?: number };
 
 export type Furniture = {
   id: string;
@@ -46,8 +49,11 @@ export type BookkuData = {
   records: Reading[];
   furniture: Furniture[];
   room: Partial<Record<Category, string>>;
+  roomHidden?: Category[];
+  roomPositions?: Partial<Record<Category, FurniturePosition>>;
   coins: number;
   earnedDays: number;
+  attendanceDays?: string[];
 };
 
 export const BookkuContext = createContext<{

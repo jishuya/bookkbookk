@@ -13,6 +13,7 @@ export type OverlayProps = {
   className?: string;
   centerWithin?: string;
   illustration?: ReactNode;
+  titleAside?: ReactNode;
   busy?: boolean;
   escape?: boolean;
   backdrop?: boolean;
@@ -25,8 +26,9 @@ export type OverlayProps = {
 };
 
 export function Overlay({
-  title, description, kind = "modal", size = "default", className, centerWithin, illustration, busy = false,
-  escape = true, backdrop = true, closeButton = true, closeIcon = kind === "modal", historyEntry = true, onClose, children, footer,
+  title, description, kind = "modal", size = "default", className, centerWithin = kind === "sheet" ? ".bk-shell" : undefined,
+  illustration, titleAside, busy = false, escape = true, backdrop = true, closeButton = true,
+  closeIcon = kind !== "fullscreen", historyEntry = true, onClose, children, footer,
 }: OverlayProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -48,13 +50,16 @@ export function Overlay({
     dialog.showModal();
 
     const viewport = window.visualViewport;
-    function resize() {
-      dialog?.style.setProperty("--overlay-height", `${viewport?.height ?? window.innerHeight}px`);
-    }
-    resize();
-    viewport?.addEventListener("resize", resize);
+    const updateViewport = () => {
+      dialog.style.setProperty("--overlay-height", `${viewport?.height ?? window.innerHeight}px`);
+      dialog.style.setProperty("--overlay-viewport-top", `${viewport?.offsetTop ?? 0}px`);
+    };
+    updateViewport();
+    viewport?.addEventListener("resize", updateViewport);
+    viewport?.addEventListener("scroll", updateViewport);
     return () => {
-      viewport?.removeEventListener("resize", resize);
+      viewport?.removeEventListener("resize", updateViewport);
+      viewport?.removeEventListener("scroll", updateViewport);
       const index = stack.indexOf(dialog);
       const wasTop = index === stack.length - 1;
       if (index !== -1) stack.splice(index, 1);
@@ -123,6 +128,7 @@ export function Overlay({
             <h2 id={titleId} className="overlay-title text-xl font-semibold wrap-anywhere">
               {small ? <span>{title}</span> : title}
             </h2>
+            {titleAside}
             {description && <p id={descriptionId} className="overlay-description mt-2 whitespace-pre-wrap wrap-anywhere text-muted">{description}</p>}
           </div>
           {closeButton && <Button variant="secondary" className={closeIcon ? "overlay-close-icon" : undefined}

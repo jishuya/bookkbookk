@@ -1,77 +1,167 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
-import { imageUrl, localDay, summarize, useBookku } from "./bookku-data";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { localDay, summarize, useBookku } from "./bookku-data";
 import { ReadingCard } from "./Books";
-import { Coin } from "./Cafe";
+import { FurnitureArt } from "./Cafe";
 import { Overlay } from "./Overlay";
+import { homeIcons } from "./home-icons";
+import "./journal.css";
+import bear from "./assets/bookku/stickers/bear.webp";
+import blossom from "./assets/bookku/stickers/blossom.webp";
+import gift from "./assets/bookku/stickers/gift.webp";
+import sprout from "./assets/bookku/stickers/sprout.webp";
 import journalIcon from "./assets/bookku/home-icon-journal.webp";
+import openBook from "./assets/bookku/stat-icon-open-book.webp";
+import pencil from "./assets/bookku/home-icon-pencil.webp";
 
 function shiftMonth(month: string, offset: number) {
-  const [year, number] = month.split("-").map(Number);
-  const next = new Date(Date.UTC(year, number - 1 + offset, 1));
+  const next = new Date(month + "-01T00:00:00Z");
+  next.setUTCMonth(next.getUTCMonth() + offset);
   return next.toISOString().slice(0, 7);
 }
 
 export function Journal() {
   const { data } = useBookku();
-  const [query] = useSearchParams();
+  const [query, setQuery] = useSearchParams();
   const navigate = useNavigate();
   const today = localDay();
-  const initial = query.get("day");
-  const [selected, setSelected] = useState(initial && /^\d{4}-\d\d-\d\d$/.test(initial) ? initial : today);
-  const [month, setMonth] = useState(selected.slice(0, 7));
-  const [view, setView] = useState("달력");
-  const [empty, setEmpty] = useState(false);
+  const thisMonth = today.slice(0, 7);
+  const requestedDay = query.get("day") ?? "";
+  const parsedDay = new Date(requestedDay + "T00:00:00Z");
+  const selected = /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && requestedDay >= "0001-01-01" && requestedDay <= today &&
+    Number.isFinite(parsedDay.getTime()) && parsedDay.toISOString().slice(0, 10) === requestedDay ? requestedDay : today;
+  const month = selected.slice(0, 7);
+  const showAll = query.get("view") === "all";
+  const [rewardPreview, setRewardPreview] = useState<number>();
   const { days, pages, completed } = summarize(data);
+  const attendance = new Set(data.attendanceDays ?? days);
   const [year, number] = month.split("-").map(Number);
-  const count = new Date(Date.UTC(year, number, 0)).getUTCDate();
-  const first = new Date(Date.UTC(year, number - 1, 1)).getUTCDay();
-  const thisMonth = [...days].filter((day) => day.startsWith(month)).length;
-  const daysWithRecords = new Set(data.records.map((record) => record.day));
-  const entries = view === "달력" ? data.records.filter((record) => record.day === selected) : data.records;
-  const rewards = data.furniture.filter((item) => item.attendance_required > 0);
+  const first = new Date(month + "-01T00:00:00Z").getUTCDay();
+  const last = new Date(shiftMonth(month, 1) + "-01T00:00:00Z");
+  last.setUTCDate(0);
+  const count = last.getUTCDate();
+  const dailyPages = new Map<string, number>();
+  for (const record of data.records) {
+    dailyPages.set(record.day, (dailyPages.get(record.day) ?? 0) + record.pages_read);
+  }
+  const monthDays = [...dailyPages].filter(([day, total]) => day.startsWith(month) && total > 0);
+  const monthPages = monthDays.reduce((sum, [, total]) => sum + total, 0);
+  const bestDay = monthDays.reduce<(typeof monthDays)[number] | undefined>(
+    (best, day) => !best || day[1] > best[1] ? day : best, undefined);
+  const monthCompleted = data.books.filter((book) => book.current_page === book.total_pages &&
+    data.records.find((record) => record.book_id === book.id && record.last_page === book.total_pages && record.pages_read > 0)?.day.startsWith(month)).length;
+  const monthAttendance = [...attendance].filter((day) => day.startsWith(month)).length;
+  const entries = showAll ? data.records : data.records.filter((record) => record.day === selected);
+  const rewards = data.furniture.filter((item) => item.attendance_required > 0)
+    .sort((left, right) => left.attendance_required - right.attendance_required);
+  const milestones = [...new Set(rewards.map((item) => item.attendance_required))];
   const nextReward = rewards.find((item) => !item.owned);
-  const recent = data.records.find((record) => record.drawing_id || record.photo_id);
-  const move = (offset: number) => { const next = shiftMonth(month, offset); setMonth(next); setSelected(next + "-01"); };
+  const target = nextReward ?? rewards.at(-1);
+  const remaining = nextReward ? Math.max(0, nextReward.attendance_required - data.earnedDays) : 0;
+  const progress = target ? Math.min(100, Math.floor(data.earnedDays / target.attendance_required * 100)) : 0;
+  const selectedPages = dailyPages.get(selected) ?? 0;
+  const selectedDate = `${number}월 ${Number(selected.slice(-2))}일`;
+  const previewItems = rewards.filter((item) => item.attendance_required === rewardPreview);
+  const selectDay = (day: string) => setQuery(day === today ? {} : { day }, { replace: true });
+  const move = (offset: number) => {
+    const next = shiftMonth(month, offset);
+    selectDay(next === thisMonth ? today : next + "-01");
+  };
 
-  return <>
-    <div className="bk-cafe-greeting bk-journal-summary"><span>출석 {data.earnedDays}일</span><Coin value={data.coins} /></div>
-    <div className="bk-tabs">{["일기 모아보기", "달력"].map((item) =>
-      <button type="button" key={item} aria-pressed={view === item} onClick={() => setView(item)}>{item}</button>)}</div>
-    <div className="bk-stats">{[["📆", "이번 달 출석", thisMonth + "일"], ["📚", "누적 페이지", pages + " p"], ["⭐", "완독", completed + "권"]].map(([icon, label, value]) =>
-      <div key={label}><span aria-hidden="true">{icon}</span><div>{label}<strong>{value}</strong></div></div>)}</div>
-    {view === "달력" && <section className="bk-card bk-calendar">
-      <header><button className="bk-round" aria-label="이전 달" onClick={() => move(-1)}>‹</button><h2>{year}년 {number}월</h2><button className="bk-round" aria-label="다음 달" onClick={() => move(1)}>›</button></header>
-      <div className="bk-calendar-grid">{["일", "월", "화", "수", "목", "금", "토"].map((day) => <span key={day}>{day}</span>)}
-        {Array.from({ length: first }, (_, index) => <span key={"blank" + index} />)}
+  return <div className="bk-journal">
+    <dl className="bk-stats bk-book-stats bk-journal-totals">
+      {[
+        [homeIcons.stats[0], month === thisMonth ? "이번 달 출석" : `${number}월 출석`, `${monthAttendance}일`],
+        [homeIcons.stats[1], "누적 페이지", `${pages.toLocaleString("ko-KR")}쪽`],
+        [homeIcons.stats[2], "완독한 책", `${completed}권`],
+      ].map(([icon, label, value]) => <div key={label}>
+        <dt><img className="bk-stat-icon" src={icon} alt="" />{label}</dt><dd><strong>{value}</strong></dd>
+      </div>)}
+    </dl>
+    <section className="bk-journal-panel bk-journal-calendar" aria-labelledby="journal-month">
+      <img className="bk-journal-bear" src={bear} alt="" />
+      <header>
+        <img className="bk-journal-icon" src={sprout} alt="" />
+        <button type="button" aria-label="이전 달" disabled={month === "0001-01"} onClick={() => move(-1)}><span aria-hidden="true" /></button>
+        <h2 id="journal-month" aria-live="polite">{year}년 {number}월</h2>
+        <button type="button" aria-label="다음 달" disabled={month === thisMonth} onClick={() => move(1)}><span aria-hidden="true" /></button>
+        <img className="bk-journal-icon" src={sprout} alt="" />
+      </header>
+      <div className="bk-journal-week" aria-hidden="true">
+        {["일", "월", "화", "수", "목", "금", "토"].map((day) => <span key={day}>{day}</span>)}
+      </div>
+      <div className="bk-journal-dates">
+        {Array.from({ length: first }, (_, index) => <span key={index} />)}
         {Array.from({ length: count }, (_, index) => {
           const day = `${month}-${String(index + 1).padStart(2, "0")}`;
-          return <button type="button" key={day} aria-pressed={selected === day} aria-current={day === today ? "date" : undefined}
-            aria-label={day + (days.has(day) ? " 출석" : daysWithRecords.has(day) ? " 기록 있음" : "")}
-            onClick={() => { setSelected(day); if (!daysWithRecords.has(day) && day === today) setEmpty(true); }}>
-            {index + 1}<span aria-hidden="true">{days.has(day) ? "⭐" : daysWithRecords.has(day) ? "·" : ""}</span>
+          const hasRecord = dailyPages.has(day);
+          return <button type="button" key={day} disabled={day > today} aria-pressed={selected === day}
+            aria-current={day === today ? "date" : undefined}
+            aria-label={day + (attendance.has(day) ? " 출석" : hasRecord ? " 기록 있음" : "")}
+            onClick={() => selectDay(day)}>
+            {index + 1}<span>{(attendance.has(day) || hasRecord) && <img className="bk-journal-icon" src={attendance.has(day) ? homeIcons.stats[2] : journalIcon} alt="" />}</span>
           </button>;
         })}
       </div>
-    </section>}
-    <section className="bk-section"><h2>{view === "달력" ? selected + " 독서 기록" : "내 독서 일기"}</h2>
-      {entries.length ? entries.map((record) => <ReadingCard edit key={record.id} record={record} book={data.books.find((book) => book.id === record.book_id)} />)
-        : <p className="bk-card">남긴 기록이 없어요.</p>}
-    </section>
-    <section className="bk-card bk-growth"><h2>나의 독서 성장</h2>
-      <p>누적 출석 {data.earnedDays}일 · 완독 {completed}권</p>
-      {nextReward && <><meter min={0} max={nextReward.attendance_required} value={data.earnedDays} aria-label="다음 출석 선물까지 진행률" />
-        <p>다음 선물까지 {Math.max(0, nextReward.attendance_required - data.earnedDays)}일</p></>}
-      {recent && <img src={imageUrl((recent.drawing_id ?? recent.photo_id)!)} alt="최근 독서 감상" loading="lazy" />}
-      <ul>{rewards.map((item) => <li key={item.id}>⭐ {item.attendance_required}일 · {item.name} {item.owned && "✓"}</li>)}</ul>
-    </section>
-    {empty && <Overlay title="나의 독서 기록" onClose={() => setEmpty(false)}
-      footer={<button type="button" className="bk-button bk-journal-prompt-action" onClick={() => { setEmpty(false); setTimeout(() => navigate("/record"), 0); }}>✏️ 읽은 책 기록하기</button>}>
-      <div className="bk-journal-prompt">
-        <img src={journalIcon} alt="" />
-        <strong>오늘의 이야기를 남겨 볼까요?</strong>
-        <p>책을 고르고 읽은 쪽수를 기록하면<br />여기에 차곡차곡 모여요.</p>
+      <div className="bk-journal-day-result">
+        <p aria-live="polite"><img className="bk-journal-icon" src={openBook} alt="" />{selectedDate} · {selectedPages > 0
+          ? <><strong>{selectedPages.toLocaleString("ko-KR")}쪽</strong>을 읽었어요! <img className="bk-journal-icon" src={homeIcons.stats[2]} alt="" /></>
+          : dailyPages.has(selected) ? "독서 일기를 남겼어요!" : "남긴 기록이 없어요."}</p>
       </div>
+      {month !== thisMonth && <button type="button" className="bk-chip bk-journal-today" onClick={() => selectDay(today)}>오늘로</button>}
+    </section>
+    <dl className="bk-journal-panel bk-journal-month-stats">
+      <div><span><img className="bk-journal-icon" src={homeIcons.stats[1]} alt="" /></span><dt>{month === thisMonth ? "이번 달" : `${number}월`}</dt><dd>{monthPages.toLocaleString("ko-KR")}쪽</dd></div>
+      <div><span><img className="bk-journal-icon" src={homeIcons.stats[2]} alt="" /></span><dt>가장 많이 읽은 날</dt><dd>{bestDay ? `${number}.${Number(bestDay[0].slice(-2))} · ${bestDay[1].toLocaleString("ko-KR")}쪽` : "기록 없음"}</dd></div>
+      <div className="bk-journal-progress"><dt><img className="bk-journal-icon" src={homeIcons.stats[0]} alt="" /> 출석 목표 달성률</dt><dd>{target ? `${progress}%` : "—"}</dd>
+        {target && <progress max={100} value={progress} aria-label={`출석 ${target.attendance_required}일 목표 달성률`} />}
+      </div>
+      <div><span><img className="bk-journal-icon" src={openBook} alt="" /></span><dt>이달 완독 권수</dt><dd>{monthCompleted}권</dd></div>
+    </dl>
+    <section className="bk-journal-panel bk-journal-rewards" aria-labelledby="journal-rewards">
+      <header>
+        <span className="bk-journal-gift"><img className="bk-journal-icon" src={gift} alt="" /></span>
+        <div><h2 id="journal-rewards">모은 출석</h2><strong>{data.earnedDays.toLocaleString("ko-KR")}일 달성!</strong></div>
+        {nextReward && <p><img className="bk-journal-icon" src={homeIcons.stats[2]} alt="" /> 다음 선물까지 <strong>{remaining}일</strong></p>}
+      </header>
+      {milestones.length > 0 && <ol className="bk-journal-milestones" aria-label="출석 보상 단계">
+        {milestones.map((day, index) => <li key={day} data-reached={data.earnedDays >= day}
+          data-previous-reached={index > 0 && data.earnedDays >= milestones[index - 1]}>
+          <button type="button" aria-haspopup="dialog" aria-label={`${day}일 출석 보상 ${data.earnedDays >= day ? "달성" : "미달성"} 미리보기`}
+            onClick={() => setRewardPreview(day)}>
+            <span aria-hidden="true">{data.earnedDays >= day ? "✓" : <img className="bk-journal-icon" src={gift} alt="" />}</span>{day}일
+          </button>
+        </li>)}
+      </ol>}
+      {target && <div className="bk-journal-next">
+        <FurnitureArt id={target.id} color={target.color} className="bk-journal-reward-icon" />
+        <div><strong>{target.name}</strong><p>{target.attendance_required}일 출석 선물</p></div>
+        <button type="button" aria-haspopup="dialog" onClick={() => setRewardPreview(target.attendance_required)}>미리보기</button>
+      </div>}
+      {rewards.length > 0 && <p className="bk-journal-reward-note"><img className="bk-journal-icon" src={blossom} alt="" /> 쉬어 가도 모은 선물은 사라지지 않아요! <img className="bk-journal-icon" src={blossom} alt="" /></p>}
+    </section>
+    <section className="bk-section" aria-labelledby="journal-entries">
+      <div className="bk-journal-entry-heading">
+        <h2 id="journal-entries">{showAll ? "전체 독서 일기" : `${selectedDate} 독서 기록`}</h2>
+        <button type="button" className="bk-chip" aria-pressed={showAll}
+          onClick={() => setQuery(showAll ? { day: selected } : { day: selected, view: "all" }, { replace: true })}>일기 모아보기</button>
+      </div>
+      {entries.length > 0 ? entries.map((record) => <ReadingCard edit key={record.id} record={record} book={data.books.find((book) => book.id === record.book_id)} />)
+        : <p className="bk-card">남긴 기록이 없어요.</p>}
+      {selected === today && !showAll && <Link className="bk-button bk-journal-prompt-action" to="/record">
+        <img className="bk-journal-icon" src={pencil} alt="" /> 읽은 책 기록하기
+      </Link>}
+    </section>
+    {previewItems.length > 0 && <Overlay title={previewItems.length === 1 ? previewItems[0].name : `${rewardPreview}일 출석 선물`}
+      onClose={() => setRewardPreview(undefined)}>
+      {previewItems.map((item) => <div className="bk-journal-reward-preview" key={item.id}>
+        <FurnitureArt id={item.id} color={item.color} />
+        <p>{item.name} · {item.owned ? "받은 선물" : `${item.attendance_required}일 출석 선물`}</p>
+        {item.owned && <button type="button" className="bk-chip" onClick={() => {
+          setRewardPreview(undefined);
+          setTimeout(() => navigate("/decorate", { state: { previewItem: item.id } }), 0);
+        }}>북카페에 배치하기</button>}
+      </div>)}
     </Overlay>}
-  </>;
+  </div>;
 }

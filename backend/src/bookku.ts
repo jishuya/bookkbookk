@@ -7,7 +7,7 @@ import { originGuard, requireUser, type AuthConfig } from "./auth.js";
 
 type Queryable = Pool | PoolClient;
 const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const moods = ["", "기뻐요", "신나요", "궁금해요", "슬퍼요"];
+const moods = ["", "기뻐요", "신나요", "궁금해요", "슬퍼요", "몽글해요", "화나요", "감동이예요", "무서워요"];
 
 function invalid(message: string): never {
   throw new ApiError(400, "INVALID_INPUT", message);
@@ -90,10 +90,17 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
         LEFT JOIN reading_record_progress p ON p.id = r.id WHERE r.user_id = $1 ORDER BY r.created_at DESC, r.id DESC`, [owner]);
       const furniture = await client.query(`SELECT f.*, (f.price = 0 AND f.attendance_required = 0 OR i.item_id IS NOT NULL) AS owned
         FROM furniture f LEFT JOIN inventory i ON i.item_id = f.id AND i.user_id = $1 ORDER BY price, id`, [owner]);
-      const room = await client.query("SELECT category, item_id FROM room WHERE user_id = $1", [owner]);
+      const room = await client.query("SELECT category, item_id, x, y, visible, scale FROM room WHERE user_id = $1", [owner]);
       const rewards = await balance(client, owner);
+      const attendance = await client.query<{ day: string }>(
+        "SELECT day::text AS day FROM attendance_rewards WHERE user_id = $1 ORDER BY day", [owner]);
       await client.query("COMMIT");
-      response.json({ books: books.rows, records: records.rows, furniture: furniture.rows, room: Object.fromEntries(room.rows.map(({ category, item_id }) => [category, item_id])), ...rewards });
+      response.json({ books: books.rows, records: records.rows, furniture: furniture.rows,
+        room: Object.fromEntries(room.rows.filter(({ visible }) => visible).map(({ category, item_id }) => [category, item_id])),
+        roomHidden: room.rows.filter(({ visible }) => !visible).map(({ category }) => category),
+        roomPositions: Object.fromEntries(room.rows.map(({ category, x, y, scale }) =>
+          [category, { x, y, ...(scale === 1 ? {} : { scale }) }])),
+        attendanceDays: attendance.rows.map(({ day }) => day), ...rewards });
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
@@ -188,22 +195,46 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
 
   router.post("/furniture/:action", async (request, response) => {
     const owner = response.locals.user.id;
-    const item = string(request.body?.item, 60, true);
     const action = request.params.action;
     if (action !== "buy" && action !== "apply") missing();
+    const changes = action === "apply" && request.body?.changes !== undefined ? request.body.changes : [request.body];
+    if (!Array.isArray(changes) || changes.length < 1 || changes.length > 14) invalid("가구 변경 목록을 확인해주세요.");
     await transaction(pool, owner, async (db) => {
-      const { rows: [entry] } = await db.query(`SELECT f.*, EXISTS (SELECT 1 FROM inventory WHERE user_id = $1 AND item_id = f.id) AS owned
-        FROM furniture f WHERE id = $2`, [owner, item]);
-      if (!entry) missing();
-      const owned = entry.owned || (entry.price === 0 && entry.attendance_required === 0);
-      if (action === "apply") {
-        if (!owned) throw new ApiError(409, "ITEM_NOT_OWNED", "보유한 가구만 적용할 수 있어요.");
-        await db.query(`INSERT INTO room (user_id, category, item_id) VALUES ($1,$2,$3)
-          ON CONFLICT (user_id, category) DO UPDATE SET item_id = excluded.item_id`, [owner, entry.category, item]);
-      } else if (!owned) {
-        if (entry.attendance_required) throw new ApiError(409, "ATTENDANCE_REQUIRED", "출석 보상으로 받을 수 있는 가구예요.");
-        if ((await balance(db, owner)).coins < entry.price) throw new ApiError(409, "INSUFFICIENT_COINS", "코인이 부족해요.");
-        await db.query("INSERT INTO inventory (user_id, item_id, paid) VALUES ($1,$2,$3)", [owner, item, entry.price]);
+      const categories = new Set<string>();
+      for (const change of changes) {
+        const item = string(change?.item, 60, true);
+        const { rows: [entry] } = await db.query(`SELECT f.*, EXISTS (SELECT 1 FROM inventory WHERE user_id = $1 AND item_id = f.id) AS owned
+          FROM furniture f WHERE id = $2`, [owner, item]);
+        if (!entry) missing();
+        const owned = entry.owned || (entry.price === 0 && entry.attendance_required === 0);
+        if (action === "apply") {
+          if (!owned) throw new ApiError(409, "ITEM_NOT_OWNED", "보유한 가구만 적용할 수 있어요.");
+          if (categories.has(entry.category)) invalid("종류마다 하나의 가구 변경만 저장할 수 있어요.");
+          categories.add(entry.category);
+          const { position, visible } = change;
+          if (visible !== undefined && typeof visible !== "boolean") {
+            throw new ApiError(400, "INVALID_VISIBILITY", "가구 표시 상태를 확인해주세요.");
+          }
+          const validOffset = (value: unknown) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 100;
+          if (position !== undefined && (["shelf", "awning", "signboard"].includes(entry.category) ||
+            !validOffset(position?.x) || !validOffset(position?.y))) {
+            throw new ApiError(400, "INVALID_POSITION", "가구 위치를 확인해주세요.");
+          }
+          const scale = position?.scale;
+          if (scale !== undefined && (["wall", "floor", "background"].includes(entry.category) ||
+            typeof scale !== "number" || !Number.isFinite(scale) || scale < 0.5 || scale > 1.5)) {
+            throw new ApiError(400, "INVALID_SCALE", "가구 크기를 확인해주세요.");
+          }
+          await db.query(`INSERT INTO room (user_id, category, item_id, x, y, visible, scale)
+            VALUES ($1,$2,$3,COALESCE($4::double precision,0),COALESCE($5::double precision,0),$6,COALESCE($7::double precision,1))
+            ON CONFLICT (user_id, category) DO UPDATE SET item_id = excluded.item_id, visible = excluded.visible,
+            x = COALESCE($4, room.x), y = COALESCE($5, room.y), scale = COALESCE($7, room.scale)`,
+          [owner, entry.category, item, position?.x ?? null, position?.y ?? null, visible ?? true, scale ?? null]);
+        } else if (!owned) {
+          if (entry.attendance_required) throw new ApiError(409, "ATTENDANCE_REQUIRED", "출석 보상으로 받을 수 있는 가구예요.");
+          if ((await balance(db, owner)).coins < entry.price) throw new ApiError(409, "INSUFFICIENT_COINS", "코인이 부족해요.");
+          await db.query("INSERT INTO inventory (user_id, item_id, paid) VALUES ($1,$2,$3)", [owner, item, entry.price]);
+        }
       }
     });
     response.status(204).end();

@@ -10,6 +10,7 @@ import booksIcon from "./assets/bookku/nav-books.webp";
 import recordIcon from "./assets/bookku/nav-record.webp";
 import shopIcon from "./assets/bookku/nav-shop.webp";
 import journalIcon from "./assets/bookku/nav-journal.webp";
+import settingsIcon from "../../screen/icon/setting.png";
 
 const tabs = [
   ["/", homeIcon, "북카페"], ["/books", booksIcon, "내 책장"], ["/record", recordIcon, "기록하기"],
@@ -21,7 +22,7 @@ const pageTitles = [
   ["/forgot-password", "비밀번호 재설정"], ["/reset-password", "비밀번호 재설정"],
   ["/settings", "마이페이지"], ["/account", "내 계정"], ["/admin", "개발자 모드"],
   ["/books", "내 책장"], ["/books/new", "새 책 등록하기"], ["/books/:id", "책 이야기"],
-  ["/record", "기록하기"], ["/decorate", "꾸미기"], ["/journal", "내 독서 기록"],
+  ["/record", "독서 기록하기"], ["/decorate", "북카페 꾸미기"], ["/decorate/shop", "꾸미기 상점"], ["/journal", "내 독서 기록"],
   ...(import.meta.env.DEV ? [["/dev/components", "UI 예제"]] : []),
 ];
 
@@ -29,8 +30,12 @@ export function BookkuLayout() {
   const auth = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const reviewScreen = !!matchPath("/record/:bookId", location.pathname);
+  const journalScreen = !!matchPath("/journal", location.pathname);
   const loginScreen = !!matchPath("/login", location.pathname);
   const bookshelfScreen = !!matchPath("/books", location.pathname);
+  const decorateScreen = !!matchPath("/decorate/*", location.pathname);
+  const shopScreen = !!matchPath("/decorate/shop", location.pathname);
   const homeRoute = !!matchPath("/", location.pathname);
   const homeScreen = homeRoute || (!!matchPath("/record", location.pathname) && location.state?.fromCafe === true);
   const publicScreen = /^\/(login|register|verify-email|forgot-password|reset-password)(\/|$)/i.test(location.pathname);
@@ -38,11 +43,11 @@ export function BookkuLayout() {
   const query = new URLSearchParams(location.search);
   const name = auth.state.kind === "user" ? auth.state.user.display_name : "나";
   const title = homeScreen ? `${name}의 작은 북카페`
-    : matchPath("/record/:bookId", location.pathname)
-      ? query.get("edit") ? "독서 기록 수정" : query.get("mode") === "pages" ? "독서 기록" : "독서 감상"
+    : reviewScreen
+      ? query.get("edit") ? "독서 기록 수정" : query.get("mode") === "pages" ? "독서 기록" : "독서 기록하기"
       : pageTitles.find(([path]) => matchPath(path, location.pathname))?.[1] ?? "페이지를 찾을 수 없습니다";
   const documentTitle = homeScreen ? "북끄북끄" : title + " · 북끄북끄";
-  const screenKey = loginScreen ? location.pathname : location.key;
+  const screenKey = loginScreen || journalScreen ? location.pathname : location.key;
   useEffect(() => {
     clearStaleOverlayEntry();
     window.scrollTo(0, 0);
@@ -63,15 +68,24 @@ export function BookkuLayout() {
     return () => { window.clearInterval(heartbeat); document.removeEventListener("visibilitychange", visit); };
   }, [session, userId]);
 
-  return <div className="bk-shell" data-route={loginScreen ? "login" : homeScreen ? "home" : bookshelfScreen ? "bookshelf" : undefined}>
-    {!loginScreen && <header className="bk-page-heading">
-      {!homeScreen && !bookshelfScreen && <button type="button" className="bk-round" aria-label="뒤로" onClick={() => {
+  return <div className="bk-shell" data-route={loginScreen ? "login" : homeScreen ? "home" : bookshelfScreen ? "bookshelf" : reviewScreen ? "review" : decorateScreen ? "decorate" : journalScreen ? "journal" : undefined}>
+    {!loginScreen && <header className={reviewScreen ? "bk-page-heading bk-review-heading" : shopScreen ? "bk-page-heading bk-shop-heading" : "bk-page-heading"}>
+      {!homeScreen && !bookshelfScreen && <button type="button" className={shopScreen ? "bk-round bk-shop-back" : "bk-round"} aria-label="뒤로" onClick={() => {
         if (window.history.state?.idx > 0) navigate(-1);
-        else navigate("/", { replace: true });
-      }}>‹</button>}
+        else navigate(shopScreen ? "/decorate" : "/", { replace: true });
+      }}>
+        {reviewScreen || shopScreen ? <span className="bk-page-back-arrow" aria-hidden="true" /> : "‹"}
+        {shopScreen && "뒤로"}
+      </button>}
       <h1>{title}</h1>
-      {homeRoute && auth.state.kind === "user" && <Link className="bk-round bk-home-settings" to="/settings">
-        설정
+      {reviewScreen && <>
+        <button type="button" className="bk-round bk-review-help" aria-label="감상 작성 도움말" popoverTarget="review-help">💡</button>
+        <p id="review-help" className="bk-card bk-review-help-panel" popover="auto">
+          생각 한 줄, 사진, 그림, 기분 중 남기고 싶은 것을 골라 독서 일기를 만들어 보세요.
+        </p>
+      </>}
+      {homeRoute && auth.state.kind === "user" && <Link className="bk-round bk-home-settings" to="/settings" aria-label="설정">
+        <img src={settingsIcon} alt="" />
       </Link>}
     </header>}
     <main ref={main} tabIndex={-1} className="bk-content">

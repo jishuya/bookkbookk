@@ -1,0 +1,1 @@
+ALTER TABLE room ADD COLUMN scale double precision NOT NULL DEFAULT 1 CHECK (scale BETWEEN 0.5 AND 1.5);

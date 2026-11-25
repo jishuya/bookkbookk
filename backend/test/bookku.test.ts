@@ -65,6 +65,14 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     }
     let data = await (await get("/bookku", owner)).json();
     assert.equal(data.books.length, 1);
+    for (const id of [
+      "decor-basic", "decor-green-bear", "decor-mint-bear", "decor-pink-checkered",
+      "decor-purple-bear", "decor-purple-cat", "decor-squirrel", "decor-yellow-bear",
+    ]) {
+      assert(data.furniture.some((item: { id: string; category: string }) => item.id === id && item.category === "decor"), id);
+    }
+    assert(data.furniture.some((item: { id: string; category: string }) =>
+      item.id === "signboard-garden" && item.category === "signboard"));
     assert.equal((await get("/bookku/images/" + data.books[0].cover_id, owner)).headers.get("content-type"), "image/png");
     assert.equal((await get("/bookku/images/" + data.books[0].cover_id, other)).status, 404);
     const record = randomUUID();
@@ -80,6 +88,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     data = await (await get("/bookku", owner)).json();
     assert.equal(data.coins, 10);
     assert.equal(data.earnedDays, 1);
+    assert.deepEqual(data.attendanceDays, [data.records[0].day]);
     assert.equal(data.books[0].current_page, 50);
     assert.deepEqual(data.records.map((entry: { pages_read: number }) => entry.pages_read), [0, 38, 12]);
     assert.equal(data.records[2].photo_id, null);
@@ -91,11 +100,44 @@ test("verified account, reading transactions, media isolation, furniture, and mi
       assert.equal(result.status, 204);
     }
     assert.equal((await post("/bookku/furniture/apply", { item: "shelf-pink" }, owner)).status, 204);
+    assert.equal((await post("/bookku/furniture/apply", { item: "shelf-pink", position: { x: 1, y: 1 } }, owner)).status, 400);
     data = await (await get("/bookku", owner)).json();
     assert.equal(data.coins, 30);
     assert.equal(data.room.shelf, "shelf-pink");
     assert.equal(data.books[0].featured_slot, 2);
     assert.equal(data.books[0].current_page, 50);
+
+    const ornament = "ornament-cat";
+    assert.equal((await post("/bookku/furniture/apply", { item: ornament }, owner)).status, 409);
+    await pool.query(`INSERT INTO attendance_rewards (user_id, day)
+      SELECT $1, current_date - n FROM generate_series(21, 26) AS n`, [user.id]);
+    assert.equal((await post("/bookku/furniture/buy", { item: ornament }, owner)).status, 204);
+    assert.equal((await post("/bookku/furniture/apply", { item: ornament, position: { x: 7.25, y: -4.5 } }, owner)).status, 204);
+    assert.equal((await post("/bookku/furniture/apply", { item: ornament }, owner)).status, 204);
+    data = await (await get("/bookku", owner)).json();
+    assert.equal(data.room.ornament, ornament);
+    assert.deepEqual(data.roomPositions.ornament, { x: 7.25, y: -4.5 });
+    assert.equal((await post("/bookku/furniture/apply", { item: ornament, visible: false }, owner)).status, 204);
+    const hiddenRoom = await (await get("/bookku", owner)).json();
+    assert.equal(hiddenRoom.room.ornament, undefined);
+    assert(hiddenRoom.roomHidden.includes("ornament"));
+    assert.equal((await post("/bookku/furniture/apply", { item: ornament, visible: true }, owner)).status, 204);
+    const restoredRoom = await (await get("/bookku", owner)).json();
+    assert.equal(restoredRoom.room.ornament, ornament);
+    assert.deepEqual(restoredRoom.roomPositions.ornament, { x: 7.25, y: -4.5 });
+    const changes = [{ item: ornament, visible: false }, { item: "table-basic", position: { x: 5, y: -2, scale: 1.2 } }];
+    assert.equal((await post("/bookku/furniture/apply", { changes: [
+      changes[0], { item: "shelf-pink", position: { x: 1, y: 0 } },
+    ] }, owner)).status, 400);
+    assert.equal((await (await get("/bookku", owner)).json()).room.ornament, ornament);
+    assert.equal((await post("/bookku/furniture/apply", { changes }, owner)).status, 204);
+    const savedRoom = await (await get("/bookku", owner)).json();
+    assert(savedRoom.roomHidden.includes("ornament"));
+    assert.deepEqual(savedRoom.roomPositions.table, { x: 5, y: -2, scale: 1.2 });
+    assert.equal((await post("/bookku/furniture/apply", {
+      item: "table-basic", position: { x: 5, y: -2, scale: 2 },
+    }, owner)).status, 400);
+    assert.equal(data.coins, 30);
 
     const subscription = { endpoint, keys: { p256dh: key, auth: randomBytes(16).toString("base64url") } };
     assert.equal((await post("/push/subscribe", subscription, owner)).status, 204);

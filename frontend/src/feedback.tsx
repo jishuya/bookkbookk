@@ -5,6 +5,7 @@ import { Button } from "./ui";
 import alertArt from "./assets/bookku/modal-alert.webp";
 import confirmArt from "./assets/bookku/modal-confirm.webp";
 import successArt from "./assets/bookku/modal-success.webp";
+import infoArt from "./assets/bookku/toast-info.webp";
 
 type Kind = "success" | "error" | "warning" | "info";
 type ToastOptions = { duration?: number; key?: string };
@@ -12,6 +13,12 @@ type Toast = { id: number; kind: Kind; message: string; key: string };
 type Prompt = { title: string; message?: string; confirmText?: string };
 type Result = "confirmed" | "cancelled" | "dismissed";
 const illustrations = { alert: alertArt, confirm: confirmArt, success: successArt };
+const toastAppearance = {
+  success: { label: "성공", art: successArt },
+  error: { label: "오류", art: alertArt },
+  warning: { label: "주의", art: confirmArt },
+  info: { label: "안내", art: infoArt },
+};
 type PromptKind = keyof typeof illustrations;
 type Pending = Prompt & { pathname: string; kind: PromptKind; resolve: (result: Result) => void };
 
@@ -121,11 +128,14 @@ export function FeedbackProvider({ children, maxToasts = 3, toastDuration = 4500
       {children}
       <div className="toast-stack">
         {toasts.map(({ id, kind, message }) => (
-          <div key={id} className="panel flex items-start gap-3 p-3">
-            <p className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere" role={kind === "error" ? "alert" : "status"}>
-              <strong className="mr-2">{{ success: "성공", error: "오류", warning: "주의", info: "안내" }[kind]}</strong>{message}
+          <div key={id} className="feedback-toast" data-kind={kind}>
+            <img className="feedback-toast-art" src={toastAppearance[kind].art} alt="" />
+            <p className="feedback-toast-copy" role={kind === "error" ? "alert" : "status"}>
+              <strong>{toastAppearance[kind].label}</strong>{" "}{message}
             </p>
-            <Button variant="secondary" onClick={() => dismiss(id)} aria-label="알림 닫기">닫기</Button>
+            <button className="feedback-toast-close" type="button" onClick={() => dismiss(id)} aria-label="알림 닫기">
+              <span aria-hidden="true">×</span>
+            </button>
           </div>
         ))}
       </div>

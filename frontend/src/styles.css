@@ -10,7 +10,7 @@
 @font-face {
   font-family: "Gangwon Education Modu";
   src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2201-2@1.0/GangwonEdu_OTFBoldA.woff") format("woff");
-  font-weight: 700;
+  font-weight: 500 700;
   font-display: swap;
 }
 
@@ -25,6 +25,9 @@
   --color-on-accent: var(--on-accent);
   --color-danger: var(--danger);
   --font-sans: "Gangwon Education Modu", system-ui, "Noto Sans KR", sans-serif;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
   --spacing: 0.25rem;
   --radius-control: 0.625rem;
   --radius-panel: 1.25rem;
@@ -44,6 +47,7 @@
   --danger: #b91c1c;
   --layer-navigation: 10;
   --layer-notification: 30;
+  --action-button-shadow: 0 2px 3px #936137a6;
 }
 
 :root[data-theme="dark"] {
@@ -60,7 +64,7 @@
 }
 
 @layer base {
-  body { @apply bg-canvas font-sans text-ink; }
+  body { @apply bg-canvas font-sans font-bold text-base text-ink; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   button:enabled { cursor: pointer; }
   button:disabled { opacity: 0.55; }
@@ -105,6 +109,65 @@
   z-index: var(--layer-notification);
   display: grid;
   gap: 0.5rem;
+  pointer-events: none;
+}
+
+body:has(.bk-nav) .toast-stack {
+  inset-block-end: calc(4.75rem + env(safe-area-inset-bottom));
+}
+
+.feedback-toast {
+  --toast-tint: #e7d9f8;
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) 2.75rem;
+  align-items: center;
+  gap: .65rem;
+  padding: .55rem .3rem .55rem .65rem;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 89%, var(--toast-tint));
+  border: 1px solid color-mix(in srgb, var(--line), var(--toast-tint));
+  border-radius: 1.15rem;
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--toast-tint) 60%, #694936 40%), 0 8px 20px #482a2026;
+  pointer-events: auto;
+}
+
+.feedback-toast[data-kind="success"] { --toast-tint: #cce9a9; }
+.feedback-toast[data-kind="error"] { --toast-tint: #ffc7cf; }
+.feedback-toast[data-kind="warning"] { --toast-tint: #ffe4a2; }
+
+.feedback-toast-art {
+  width: 3.5rem;
+  height: 3.5rem;
+  padding: .32rem;
+  object-fit: contain;
+  border-radius: .8rem;
+  background: color-mix(in srgb, var(--toast-tint) 75%, var(--surface));
+}
+
+.feedback-toast-copy {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.feedback-toast-copy strong {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.feedback-toast-close {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  color: var(--muted);
+  font: 1.35rem/1 system-ui, sans-serif;
+}
+
+.feedback-toast-close:hover {
+  background: color-mix(in srgb, var(--surface) 65%, var(--toast-tint));
 }
 
 .overlay {
@@ -144,13 +207,13 @@
 
 .overlay--modal .overlay-title {
   color: #735036;
-  font-size: 1.125rem;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
 
 .overlay--modal .overlay-description {
   color: #856044;
-  font-size: .875rem;
+  font-size: var(--text-sm);
 }
 
 .overlay-close-icon {
@@ -201,6 +264,40 @@
 .overlay--modal:not(.feedback-modal) .overlay-footer {
   border-top: 0;
   padding-top: 0;
+}
+
+.overlay .overlay-footer > button,
+.overlay .bk-login-form button[type="submit"] {
+  min-width: 0;
+  min-height: 3rem;
+  padding: .5rem .75rem;
+  font-size: var(--text-base);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  box-shadow: var(--action-button-shadow);
+}
+
+.overlay .overlay-footer > button { flex: 1 1 0; }
+
+.overlay .overlay-footer > button:not(.feedback-modal-cancel),
+.overlay .bk-login-form button[type="submit"] {
+  border: 1px solid #d58b62;
+  border-radius: .9rem;
+  background: linear-gradient(#ffdfc6, #ffc39e);
+  box-shadow: inset 0 1px #fff5e8, 0 2px 0 #b97450;
+  color: #64341f;
+  font-weight: 800;
+}
+
+.overlay .overlay-footer > button:not(.feedback-modal-cancel):hover:enabled,
+.overlay .bk-login-form button[type="submit"]:hover:enabled {
+  background: linear-gradient(#ffe8d5, #ffcaab);
+}
+
+.overlay .overlay-footer > button:not(.feedback-modal-cancel):active:enabled,
+.overlay .bk-login-form button[type="submit"]:active:enabled {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px #fff5e8, 0 1px 0 #b97450;
 }
 
 .overlay--small {
@@ -271,22 +368,6 @@
   padding: 0;
 }
 
-.overlay-small-action {
-  width: 100%;
-  min-height: clamp(3rem, 12vw, 4.6rem);
-  padding: .55rem 1.25rem;
-  border-image: url("./assets/bookku/small-modal-primary.webp") 90 102 fill / 50% clamp(1.55rem, 5.8vw, 2.5rem) stretch;
-  color: white;
-  font-size: clamp(1.1rem, 4.4vw, 1.75rem);
-  font-weight: 800;
-  text-shadow: 0 1px 2px rgb(101 36 50 / 65%);
-  cursor: pointer;
-}
-
-.overlay-small-action:hover:not(:disabled) {
-  filter: brightness(1.05);
-}
-
 .overlay--large {
   width: min(calc(100% - 1.25rem), 32rem);
 }
@@ -339,14 +420,78 @@
 }
 
 .overlay--sheet {
-  inset-block-start: auto;
-  width: min(100%, 44rem);
+  --sheet-top-gap: max(1rem, env(safe-area-inset-top));
+  inset-block: calc(var(--overlay-viewport-top, 0px) + var(--sheet-top-gap)) auto;
+  margin-block: 0;
+  width: 100cqi;
+  height: calc(var(--overlay-height, 100dvh) - var(--sheet-top-gap));
 }
-
+.overlay--sheet::backdrop {
+  background: #654b3273;
+  backdrop-filter: blur(3px);
+}
 .overlay--sheet .overlay-panel {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-  padding-bottom: env(safe-area-inset-bottom);
+  height: 100%;
+  max-height: none;
+  overflow: auto;
+  border: 1px solid #efdecd;
+  border-radius: 1.65rem 1.65rem 0 0;
+  background: #fcf8f3;
+  box-shadow: 0 -.2rem 1rem #4b30221a;
+}
+.overlay--sheet .overlay-header {
+  position: relative;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: .5rem;
+  padding: 1.65rem .95rem .75rem;
+  border-bottom: 1px solid #f0e5d9;
+}
+.overlay--sheet .overlay-header::before {
+  content: "";
+  position: absolute;
+  inset: .65rem 0 auto;
+  width: 2.6rem;
+  height: .3rem;
+  margin-inline: auto;
+  border-radius: 1rem;
+  background: #e5d2c0;
+}
+.overlay--sheet .overlay-header > div {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  flex-wrap: wrap;
+  column-gap: .35rem;
+  min-height: 2.7rem;
+  padding-inline-start: 3.15rem;
+  background: url("./assets/bookku/nav-books.webp") left center / 2.65rem auto no-repeat;
+}
+.overlay--sheet .overlay-title {
+  color: #593219;
+  font-size: 1.375rem;
+  font-weight: 900;
+  -webkit-text-stroke: .03em currentColor;
+  line-height: 1.3;
+}
+.overlay--sheet .overlay-close-icon {
+  width: 1.8rem;
+  height: 1.8rem;
+  min-height: 1.8rem;
+  border-color: #eadbcc;
+  background: #f5ece2;
+  box-shadow: none;
+}
+.overlay--sheet .overlay-close-icon span { width: .65rem; height: .65rem; }
+.overlay--sheet .overlay-footer {
+  display: grid;
+  justify-content: stretch;
+  flex-shrink: 0;
+  gap: .45rem;
+  padding: .65rem .8rem max(.85rem, env(safe-area-inset-bottom));
+  border-color: #f0e5d9;
+  background: #fcf8f3;
+  text-align: center;
 }
 
 .overlay--fullscreen {
@@ -393,23 +538,8 @@
 }
 
 .feedback-modal footer button {
-  min-width: 0;
-  min-height: 2.5rem;
-  padding: .35rem .65rem;
-  flex: 1;
   border-radius: 999px;
   font-weight: 800;
-  overflow-wrap: anywhere;
-}
-
-.feedback-modal .feedback-modal-confirm {
-  border-color: #e9a08d;
-  background: linear-gradient(#f9b7a8, #f1a18f);
-  color: #62392c;
-}
-
-.feedback-modal .feedback-modal-confirm:only-child {
-  max-width: 11rem;
 }
 
 .feedback-modal .feedback-modal-cancel {

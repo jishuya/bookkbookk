@@ -6,6 +6,7 @@ import { Overlay } from "./Overlay";
 import { useFeedback } from "./feedback";
 import { homeIcons } from "./home-icons";
 import openBookIcon from "./assets/bookku/stat-icon-open-book.webp";
+import heartIcon from "../../screen/icon/heart.png";
 
 export const bookPercent = (book: Book) => Math.round(book.current_page / book.total_pages * 100);
 export const featuredSlots = [1, 2, 3];
@@ -168,7 +169,7 @@ export function ReadingCard({ record, book, edit = false }: { record: Reading; b
     <header><strong>{book?.title}</strong><time dateTime={record.day}>{record.day}</time></header>
     {record.last_page !== null && <p>{record.pages_read}쪽 읽었어요 · 마지막 {record.last_page}쪽</p>}
     {record.text && <p className="bk-note">{record.text}</p>}
-    {record.mood && <p>♡ {record.mood}</p>}
+    {record.mood && <p><img className="bk-reading-mood-icon" src={heartIcon} alt="" /> {record.mood}</p>}
     <div className="bk-record-media">{media.map(([id, label]) => id && label && <button key={id} type="button" aria-label={label + " 확대"} onClick={() => setZoom({ source: imageUrl(id), label })}><img loading="lazy" src={imageUrl(id)} alt={label} /></button>)}</div>
     {edit && <Link className="bk-chip" to={`/record/${record.book_id}?edit=${record.id}`}>기록 수정</Link>}
     {zoom && <Overlay title={zoom.label} onClose={() => setZoom(undefined)}><img src={zoom.source} alt={zoom.label} /></Overlay>}
@@ -234,7 +235,7 @@ export function ChooseBook({ onClose, onPick, busy = false, canPickMore = true, 
     className={[hasBooks && "bk-choose-modal", className].filter(Boolean).join(" ")}
     centerWithin={hasBooks ? ".bk-shell" : undefined}
     onClose={onClose} historyEntry={!!onPick} busy={busy}
-    footer={!hasBooks && <button type="button" className="overlay-small-action" onClick={() => setAdding(true)}>＋ 새 책 등록하기</button>}>
+    footer={!hasBooks && <button type="button" onClick={() => setAdding(true)}>＋ 새 책 등록하기</button>}>
     {hasBooks && <div className="bk-choose-list">
       {data.books.map((book) => {
         const slot = book.featured_slot;
@@ -257,10 +258,81 @@ export function ChooseBook({ onClose, onPick, busy = false, canPickMore = true, 
   </>;
 }
 
+const readingStatuses = [
+  { id: "all", label: "전체" },
+  { id: "reading", label: "읽는 중" },
+  { id: "complete", label: "완독한 책" },
+  { id: "unstarted", label: "시작 전" },
+] as const;
+
+function readingStatus(book: Book) {
+  if (book.current_page >= book.total_pages) return "complete";
+  return book.current_page > 0 ? "reading" : "unstarted";
+}
+
+function ReadingBookPicker({ onClose }: { onClose: () => void }) {
+  const { data } = useBookku();
+  const navigate = useNavigate();
+  const [adding, setAdding] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<typeof readingStatuses[number]["id"]>("all");
+  const query = search.trim().toLowerCase();
+  const groups = { all: data.books, reading: [] as Book[], complete: [] as Book[], unstarted: [] as Book[] };
+  for (const book of data.books) groups[readingStatus(book)].push(book);
+  const books = groups[filter].filter((book) =>
+    book.title.toLowerCase().includes(query) || (book.author ?? "").toLowerCase().includes(query));
+
+  return <>
+    <Overlay kind="sheet" title="오늘 읽은 책 고르기" titleAside={<span className="bk-reading-count">총 {data.books.length}권</span>}
+      className="bk-reading-picker" onClose={onClose} historyEntry={false}
+      footer={<>
+        <button type="button" className="bk-reading-add" onClick={() => setAdding(true)}>
+          <span aria-hidden="true">＋</span> {data.books.length ? "내 서재에 없는 새 책 등록하고 기록하기" : "새 책 등록하기"}
+        </button>
+        <p><span aria-hidden="true">☕</span> 책을 선택하면 오늘 읽은 페이지와 한 줄 생각을 바로 적을 수 있어요.</p>
+      </>}>
+      <div className="bk-reading-controls">
+        <div className="bk-reading-search">
+          <span aria-hidden="true">🔍</span>
+          <input type="text" inputMode="search" aria-label="책 제목이나 저자 검색"
+            placeholder="책 제목이나 저자 검색" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <button type="button" aria-label="검색어 지우기" disabled={!search} onClick={() => setSearch("")}>×</button>
+        </div>
+        <div className="bk-reading-filters" role="group" aria-label="독서 상태">
+          {readingStatuses.map(({ id, label }) => <button type="button" key={id} aria-pressed={filter === id}
+            onClick={() => setFilter(id)}>{label} ({groups[id].length})</button>)}
+        </div>
+      </div>
+      <div className="bk-choose-list bk-reading-list" key={filter + ":" + query}>
+        {books.map((book) => {
+          const status = readingStatus(book);
+          const percent = bookPercent(book);
+          return <Link key={book.id} className="bk-choose-book" data-status={status} to={`/record/${book.id}`} replace>
+            <span className="bk-reading-cover" aria-hidden="true"><BookCover book={book} hideTitle /></span>
+            <span className="bk-choose-book-info">
+              {(book.author || status === "complete") && <span className="bk-reading-meta">
+                {status === "complete" && <span>완독</span>}{book.author}
+              </span>}
+              <strong>{book.title}</strong>
+              <span className="bk-reading-progress">
+                <progress value={book.current_page} max={book.total_pages} aria-hidden="true" />
+                <small>{book.current_page}/{book.total_pages}쪽 <b>({status === "complete" ? "완독 축하!" : `${percent}%`})</b></small>
+              </span>
+            </span>
+            <span className="bk-choose-arrow" aria-hidden="true" />
+          </Link>;
+        })}
+        {!books.length && <p role="status">{data.books.length ? "조건에 맞는 책이 없어요." : "오늘 읽은 책을 먼저 등록해요."}</p>}
+      </div>
+    </Overlay>
+    {adding && <NewBook onClose={() => setAdding(false)} onSaved={(id) => navigate("/record/" + id, { replace: true })} />}
+  </>;
+}
+
 export function RecordEntry({ background }: { background: ReactNode }) {
   const navigate = useNavigate();
   const { state } = useLocation();
-  return <>{state?.fromCafe === true && background}<ChooseBook onClose={() => {
+  return <>{state?.fromCafe === true && background}<ReadingBookPicker onClose={() => {
     if (state?.fromCafe && window.history.state?.idx > 0) navigate(-1);
     else navigate("/", { replace: true });
   }} /></>;

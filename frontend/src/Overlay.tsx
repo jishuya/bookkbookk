@@ -9,7 +9,9 @@ export type OverlayProps = {
   title: string;
   description?: string;
   kind?: "modal" | "sheet" | "fullscreen";
+  size?: "default" | "small" | "large";
   className?: string;
+  centerWithin?: string;
   illustration?: ReactNode;
   busy?: boolean;
   escape?: boolean;
@@ -23,14 +25,16 @@ export type OverlayProps = {
 };
 
 export function Overlay({
-  title, description, kind = "modal", className, illustration, busy = false,
-  escape = true, backdrop = true, closeButton = true, closeIcon = false, historyEntry = true, onClose, children, footer,
+  title, description, kind = "modal", size = "default", className, centerWithin, illustration, busy = false,
+  escape = true, backdrop = true, closeButton = true, closeIcon = kind === "modal", historyEntry = true, onClose, children, footer,
 }: OverlayProps) {
   const titleId = useId();
   const descriptionId = useId();
   const ref = useRef<HTMLDialogElement>(null);
   const backAction = useRef(() => {});
   const outside = useRef(false);
+  const sizeClass = kind === "modal" && size !== "default" ? `overlay--${size}` : "";
+  const small = sizeClass === "overlay--small";
 
   useEffect(() => {
     const dialog = ref.current;
@@ -61,6 +65,32 @@ export function Overlay({
   }, []);
 
   useEffect(() => {
+    const dialog = ref.current;
+    const container = centerWithin ? dialog?.closest(centerWithin) : null;
+    if (!dialog || !container) return;
+
+    const center = () => {
+      dialog.style.removeProperty("translate");
+      const bounds = dialog.getBoundingClientRect();
+      const target = container.getBoundingClientRect();
+      const offset = (target.left + target.right - bounds.left - bounds.right) / 2;
+      dialog.style.translate = `${offset}px 0`;
+    };
+
+    center();
+    const observer = new ResizeObserver(center);
+    observer.observe(container);
+    window.addEventListener("resize", center);
+    window.visualViewport?.addEventListener("resize", center);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", center);
+      window.visualViewport?.removeEventListener("resize", center);
+      dialog.style.removeProperty("translate");
+    };
+  }, [centerWithin]);
+
+  useEffect(() => {
     backAction.current = () => {
       if (!busy && stack.at(-1) === ref.current) onClose();
     };
@@ -75,7 +105,7 @@ export function Overlay({
   return (
     <dialog
       ref={ref}
-      className={`overlay overlay--${kind} text-ink backdrop:bg-black/55 ${className ?? ""}`}
+      className={`overlay overlay--${kind} ${sizeClass} text-ink backdrop:bg-black/55 ${className ?? ""}`}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       aria-busy={busy || undefined}
@@ -87,21 +117,23 @@ export function Overlay({
       }}
     >
       <div className="overlay-panel panel flex flex-col">
-        <header className="flex items-start justify-between gap-3 px-5 pt-5">
+        <header className="overlay-header flex items-start justify-between gap-3 px-5 pt-5">
           <div className="min-w-0">
             {illustration}
-            <h2 id={titleId} className="text-xl font-semibold wrap-anywhere">{title}</h2>
-            {description && <p id={descriptionId} className="mt-2 whitespace-pre-wrap wrap-anywhere text-muted">{description}</p>}
+            <h2 id={titleId} className="overlay-title text-xl font-semibold wrap-anywhere">
+              {small ? <span>{title}</span> : title}
+            </h2>
+            {description && <p id={descriptionId} className="overlay-description mt-2 whitespace-pre-wrap wrap-anywhere text-muted">{description}</p>}
           </div>
           {closeButton && <Button variant="secondary" className={closeIcon ? "overlay-close-icon" : undefined}
             aria-label={closeIcon ? "닫기" : undefined} disabled={busy} onClick={() => dismiss(true)}>
             {closeIcon ? <span aria-hidden="true" /> : "닫기"}
           </Button>}
         </header>
-        {(!illustration || children != null) && (
+        {(children != null || (!small && !illustration)) && (
           <div className="min-h-0 overflow-auto overscroll-contain px-5 py-4">{children}</div>
         )}
-        {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4">{footer}</footer>}
+        {footer && <footer className="overlay-footer flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4">{footer}</footer>}
       </div>
     </dialog>
   );

@@ -4,6 +4,7 @@ import { imageUrl, localDay, summarize, useBookku } from "./bookku-data";
 import { ReadingCard } from "./Books";
 import { Coin } from "./Cafe";
 import { Overlay } from "./Overlay";
+import journalIcon from "./assets/bookku/home-icon-journal.webp";
 
 function shiftMonth(month: string, offset: number) {
   const [year, number] = month.split("-").map(Number);
@@ -64,8 +65,13 @@ export function Journal() {
       {recent && <img src={imageUrl((recent.drawing_id ?? recent.photo_id)!)} alt="최근 독서 감상" loading="lazy" />}
       <ul>{rewards.map((item) => <li key={item.id}>⭐ {item.attendance_required}일 · {item.name} {item.owned && "✓"}</li>)}</ul>
     </section>
-    {empty && <Overlay title="나의 독서 기록" description="오늘의 이야기를 남겨 볼까요?" onClose={() => setEmpty(false)}>
-      <button className="bk-button" onClick={() => { setEmpty(false); setTimeout(() => navigate("/record"), 0); }}>✏️ 읽은 책 기록하기</button>
+    {empty && <Overlay title="나의 독서 기록" onClose={() => setEmpty(false)}
+      footer={<button type="button" className="bk-button bk-journal-prompt-action" onClick={() => { setEmpty(false); setTimeout(() => navigate("/record"), 0); }}>✏️ 읽은 책 기록하기</button>}>
+      <div className="bk-journal-prompt">
+        <img src={journalIcon} alt="" />
+        <strong>오늘의 이야기를 남겨 볼까요?</strong>
+        <p>책을 고르고 읽은 쪽수를 기록하면<br />여기에 차곡차곡 모여요.</p>
+      </div>
     </Overlay>}
   </>;
 }

@@ -1,0 +1,57 @@
+import { ApiError } from "./api-error.js";
+
+export function bookCoverUrl(value: unknown) {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function field(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export async function searchBooks(query: string, page: number) {
+  const key = process.env.NLK_ISBN_API_KEY?.trim();
+  if (!key) throw new ApiError(503, "BOOK_SEARCH_UNAVAILABLE", "지금은 책 검색을 사용할 수 없어요. 직접 등록할 수 있어요.");
+
+  const isbn = query.replace(/[\s-]/g, "");
+  const isIsbn = /^(?:\d{9}[\dXx]|\d{13})$/.test(isbn);
+  const url = new URL("https://www.nl.go.kr/seoji/SearchApi.do");
+  const params = new URLSearchParams({
+    cert_key: key, result_style: "json", page_no: String(page), page_size: "10",
+  });
+  params.set(isIsbn ? "isbn" : "title", isIsbn ? isbn.toUpperCase() : query);
+  url.search = params.toString();
+
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(4000), redirect: "error" });
+    if (!response.ok) throw new Error("ISBN API request failed");
+    const data = await response.json();
+    const count = data?.TOTAL_COUNT;
+    const total = typeof count === "string" && /^\d+$/.test(count) ? Number(count) : count;
+    if (!Number.isSafeInteger(total) || total < 0 || (total > 0 && !Array.isArray(data.docs))) {
+      throw new Error("Invalid ISBN API response");
+    }
+    const rows: (Record<string, unknown> | null)[] = Array.isArray(data.docs) ? data.docs : [];
+    const books = rows.flatMap((row) => {
+      if (!row) return [];
+      const title = field(row.TITLE);
+      if (!title) return [];
+      const pageText = field(row.PAGE);
+      const pages = /^\d+\s*(?:쪽|p\.?)?$/i.test(pageText) ? parseInt(pageText, 10) : 0;
+      return [{
+        title, author: field(row.AUTHOR), publisher: field(row.PUBLISHER),
+        edition: field(row.EDITION_STMT), format: field(row.FORM), isbn: field(row.EA_ISBN),
+        pages: pages >= 1 && pages <= 100000 ? pages : null,
+        coverUrl: bookCoverUrl(row.TITLE_URL),
+      }];
+    });
+    return { books, hasMore: page * 10 < total };
+  } catch {
+    throw new ApiError(502, "BOOK_SEARCH_FAILED", "도서관 검색에 연결하지 못했어요. 다시 검색하거나 직접 등록해 주세요.");
+  }
+}

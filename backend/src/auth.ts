@@ -10,7 +10,7 @@ const defaultCookieName = "starter_session";
 const sessionSeconds = 60 * 60 * 24 * 7;
 type User = { id: string; email: string; display_name: string; role: "user" | "admin" };
 type PasswordUser = User & { password_hash: string };
-export type AuthConfig = { origin: string; secure: boolean; enabled?: boolean; registration?: boolean; cookieName?: string; sendMail?: SendMail };
+export type AuthConfig = { origin: string; developmentOrigins?: string[]; secure: boolean; enabled?: boolean; registration?: boolean; cookieName?: string; sendMail?: SendMail };
 
 export function readFlag(name: string, fallback: boolean) {
   const value = process.env[name];
@@ -37,7 +37,12 @@ export function authConfig(): AuthConfig {
   const sendmailPath = process.env.BOOKKU_SENDMAIL_PATH;
   if (secure && mailDirectory) throw new Error("운영에서는 BOOKKU_MAIL_DIRECTORY를 비워 주세요.");
   if (sendmailPath && mailDirectory) throw new Error("메일 전송 방식을 하나만 선택하세요.");
-  return { origin: value!, secure, enabled, registration, cookieName,
+  const webPort = Number(process.env.WEB_PORT ?? 5173);
+  const localRuntime = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "local";
+  const developmentOrigins = localRuntime && Number.isInteger(webPort) && webPort >= 1 && webPort <= 65535
+    ? ["localhost", "127.0.0.1"].map((host) => new URL(`http://${host}:${webPort}`).origin)
+    : undefined;
+  return { origin: value!, developmentOrigins, secure, enabled, registration, cookieName,
     sendMail: sendmailPath ? sendmail(sendmailPath, process.env.BOOKKU_MAIL_FROM ?? "")
       : mailDirectory ? localMail(mailDirectory) : undefined };
 }
@@ -99,8 +104,10 @@ export function requireAdmin(_request: Request, response: Response, next: () => 
 
 export function originGuard(config: AuthConfig): RequestHandler {
   return (request, _response, next) => {
+    const origin = request.get("Origin");
+    const allowed = origin && (origin === config.origin || config.developmentOrigins?.includes(origin));
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method) &&
-      (request.get("Origin") !== config.origin || request.get("X-Starter-Request") !== "1")) {
+      (!allowed || request.get("X-Starter-Request") !== "1")) {
       throw new ApiError(403, "CSRF_REJECTED", "요청 출처를 확인할 수 없습니다.");
     }
     next();

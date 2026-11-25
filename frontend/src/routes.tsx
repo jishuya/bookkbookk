@@ -14,19 +14,23 @@ import { PwaSettings } from "./PwaSettings";
 
 const Examples = import.meta.env.DEV ? lazy(() => import("./Examples")) : null;
 
-function Settings() {
+function MyPage() {
   const auth = useAuth();
   if (auth.state.kind !== "user") return null;
   return <>
-    <div className="bk-card space-y-3">
-      <p>북끄북끄 · Bookku Bookku</p><p>책을 읽고, 나만의 방식으로 끄적여요.</p>
-      <PwaSettings />
-      {auth.features?.push && <PushSettings key={auth.state.user.id} />}
-      <div className="flex gap-2">
+    <section className="bk-card space-y-2" aria-labelledby="my-profile">
+      <h2 id="my-profile" className="font-bold">{auth.state.user.display_name}</h2>
+      <p className="text-muted break-all">{auth.state.user.email}</p>
+      <div className="flex flex-wrap gap-2">
         <Link className="bk-chip" to="/account">내 계정</Link>
         {auth.state.user.role === "admin" && <Link className="bk-chip" to="/admin">개발자 모드</Link>}
       </div>
-    </div>
+    </section>
+    <section className="bk-card space-y-3" aria-labelledby="app-settings">
+      <h2 id="app-settings" className="font-bold">앱 설정</h2>
+      <PwaSettings />
+      {auth.features?.push && <PushSettings key={auth.state.user.id} />}
+    </section>
   </>;
 }
 
@@ -38,7 +42,7 @@ export function AppRoutes() {
       <Route path="/verify-email" element={<EmailPage key="verify" kind="verify" />} />
       <Route path="/forgot-password" element={<EmailPage key="forgot" kind="forgot" />} />
       <Route path="/reset-password" element={<EmailPage key="reset" kind="reset" />} />
-      <Route path="/settings" element={<ProtectedPage><Settings /></ProtectedPage>} />
+      <Route path="/settings" element={<ProtectedPage><MyPage /></ProtectedPage>} />
       <Route path="/account" element={<ProtectedPage><AccountPage /></ProtectedPage>} />
       <Route path="/admin" element={<ProtectedPage><DeveloperMode /></ProtectedPage>} />
       <Route element={<ProtectedPage><ReadingData /></ProtectedPage>}>

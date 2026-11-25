@@ -4,7 +4,7 @@ const { join } = require("node:path");
 
 module.exports = {
   apps: [{
-    name: "bookku-backend",
+    name: "bookkbookk-backend",
     cwd: join(__dirname, "backend"),
     script: "dist/index.js",
     interpreter: process.execPath,

@@ -16,31 +16,41 @@ export function internalReturn(value: unknown) {
 
 function LoginLanding({ canRegister }: { canRegister: boolean }) {
   const { state } = useLocation();
+  const { showAlert } = useFeedback();
+
+  function showSocialLoginNotice() {
+    void showAlert({
+      title: "소셜 로그인 안내",
+      message: "현재 소셜 로그인을 이용할 수 없어요.\n이메일로 로그인해 주세요.",
+    });
+  }
+
   return <section className="bk-login">
     <div className="bk-login-art" role="img" aria-label="북끄북끄 Bookku Bookku. 책을 읽고, 내 스타일대로 끄적여요.">
-      <div className="bk-login-logo" />
-      <div className="bk-login-tagline" />
-      <div className="bk-login-character" />
+      <div className="bk-login-artwork">
+        <div className="bk-login-logo" />
+        <div className="bk-login-tagline" />
+        <div className="bk-login-character" />
+      </div>
     </div>
     <div className="bk-login-actions">
-      <button type="button" className="bk-login-option" disabled>
+      <button type="button" className="bk-login-option" onClick={showSocialLoginNotice}>
         <span className="bk-login-google" aria-hidden="true">G</span>Google로 계속하기
       </button>
-      <button type="button" className="bk-login-option" disabled>
+      <button type="button" className="bk-login-option" onClick={showSocialLoginNotice}>
         <span className="bk-login-naver" aria-hidden="true">N</span>네이버로 계속하기
       </button>
-      <button type="button" className="bk-login-option" disabled>
+      <button type="button" className="bk-login-option" onClick={showSocialLoginNotice}>
         <span className="bk-login-kakao" aria-hidden="true" />카카오로 계속하기
       </button>
       <p className="bk-login-divider">또는</p>
       <Link className="bk-login-option bk-login-email" to="?method=email" state={{ ...state, openedEmailDialog: true }}>
         <span aria-hidden="true">✉</span>이메일로 로그인
       </Link>
-      <div className="bk-login-links">
-        <button type="button" disabled>가입 없이 체험하기 <span aria-hidden="true">›</span></button>
-        {canRegister && <Link to="/register" state={state}>회원가입</Link>}
-      </div>
-      <p className="bk-login-note">소셜 로그인과 체험은 현재 이용할 수 없어요.</p>
+    </div>
+    <div className="bk-login-links">
+      <button type="button" disabled>가입 없이 체험하기 <span aria-hidden="true">›</span></button>
+      {canRegister && <Link to="/register" state={state}>회원가입</Link>}
     </div>
     <div className="bk-login-flowers" aria-hidden="true" />
   </section>;
@@ -84,7 +94,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   }
 
   if (auth.state.kind === "checking") return <LoadingState />;
-  if (auth.state.kind === "error" && !auth.features) return <ErrorState message="로그인 설정을 불러올 수 없습니다." retry={auth.refresh} />;
+  if (register && auth.state.kind === "error" && !auth.features) return <ErrorState message="로그인 설정을 불러올 수 없습니다." retry={auth.refresh} />;
   if (auth.features && (!auth.features.auth || (register && !auth.features.registration))) return <Navigate to="/" replace />;
   if (auth.state.kind === "user") return <Navigate to={target} replace />;
   const emailForm = signup || location.state?.expired || new URLSearchParams(location.search).get("method") === "email";
@@ -130,7 +140,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   if (register) return form;
   return <>
     <LoginLanding canRegister={!!auth.features?.registration} />
-    {emailForm && <Overlay title="이메일로 로그인" busy={busy} closeIcon historyEntry={false} onClose={() => {
+    {emailForm && <Overlay title="이메일로 로그인" className="bk-login-dialog" busy={busy} closeIcon historyEntry={false} onClose={() => {
       setError(null);
       setShowPassword(false);
       if (location.state?.openedEmailDialog) navigate(-1);
@@ -146,10 +156,9 @@ export function ProtectedPage({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const wasUser = useRef(false);
   if (auth.state.kind === "checking") return <LoadingState />;
-  if (auth.state.kind === "error") return <ErrorState message="로그인 상태를 확인할 수 없습니다." retry={auth.refresh} />;
   if (auth.features && !auth.features.auth) return <div className="bk-card"><h2>로그인을 사용할 수 없어요</h2></div>;
-  if (auth.state.kind === "guest") return <Navigate to="/login" replace state={{
-    from: location.pathname + location.search + location.hash, expired: wasUser.current,
+  if (auth.state.kind !== "user") return <Navigate to="/login" replace state={{
+    from: location.pathname + location.search + location.hash, expired: wasUser.current && auth.state.kind === "guest",
   }} />;
   wasUser.current = true;
   return <Fragment key={auth.state.user.id}>{children}</Fragment>;

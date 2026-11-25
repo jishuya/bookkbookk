@@ -5,6 +5,68 @@ import { devices, expect, test } from "@playwright/test";
 
 test.use({ ...devices["iPhone 13"], defaultBrowserType: "chromium" });
 
+test("centers the reading book chooser within the cafe when the viewport center differs", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/features", (route) => route.fulfill({ json: { auth: true } }));
+  await page.route("**/api/auth/me", (route) => route.fulfill({
+    json: { user: { id: "reader", email: "reader@example.com", display_name: "Reader", role: "user" } },
+  }));
+  await page.route("**/api/bookku/visit", (route) => route.fulfill({ json: {} }));
+  await page.route("**/api/bookku", (route) => route.fulfill({
+    json: {
+      books: [{ id: "book", title: "달빛 도서관", total_pages: 56, current_page: 0 }],
+      records: [], furniture: [], room: {}, coins: 0, earnedDays: 0,
+    },
+  }));
+
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.addStyleTag({ content: ".bk-shell { width: 360px; margin-inline: 2px auto; }" });
+  await page.getByRole("link", { name: "오늘도 책 읽기" }).click();
+  const dialog = page.getByRole("dialog", { name: "오늘 읽은 책 고르기" });
+  await expect(dialog).toBeVisible();
+  await expect.poll(async () => dialog.evaluate((element) => {
+    const shell = element.closest(".bk-shell")!.getBoundingClientRect();
+    const panel = element.getBoundingClientRect();
+    return [panel.left - shell.left, shell.right - panel.right];
+  })).toEqual([12, 12]);
+  await dialog.getByRole("button", { name: "닫기" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("adds a book in a modal without leaving the bookshelf", async ({ page }) => {
+  const user = { id: "reader", email: "reader@example.com", display_name: "Reader", role: "user" };
+  const books: object[] = [];
+  await page.route("**/api/features", (route) => route.fulfill({ json: { auth: true } }));
+  await page.route("**/api/auth/me", (route) => route.fulfill({ json: { user } }));
+  await page.route("**/api/bookku/visit", (route) => route.fulfill({ json: {} }));
+  await page.route("**/api/bookku", (route) => route.fulfill({
+    json: { books, records: [], furniture: [], room: {}, coins: 0, earnedDays: 0 },
+  }));
+  await page.route("**/api/bookku/books", (route) => {
+    const { id, title, author, pages } = route.request().postDataJSON();
+    books.push({ id, title, author, total_pages: pages, current_page: 0, cover_id: null });
+    return route.fulfill({ json: {} });
+  });
+
+  await page.goto("/books");
+  const add = page.getByRole("button", { name: "1번 빈 칸에 책 추가", exact: true });
+  const dialog = page.getByRole("dialog", { name: "새 책 등록하기" });
+  await add.click();
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/books$/);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
+
+  await add.click();
+  await dialog.getByLabel("책 제목").fill("별빛 도서관");
+  await dialog.getByLabel("전체 쪽수").fill("80");
+  await dialog.getByRole("button", { name: "책 등록하기" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/books$/);
+  await expect(page.getByRole("link", { name: /별빛 도서관/ })).toBeVisible();
+});
+
 test("first book and illustrated reading journal on a mobile viewport", async ({ page }) => {
   const mailbox = process.env.E2E_MAIL_DIRECTORY;
   test.skip(!mailbox, "Run against an isolated Bookku instance and set its local mailbox path.");
@@ -33,7 +95,8 @@ test("first book and illustrated reading journal on a mobile viewport", async ({
 
   await page.getByRole("link", { name: "오늘도 책 읽기" }).click();
   await expect(page.getByRole("dialog", { name: "오늘 읽은 책 고르기" })).toBeVisible();
-  await page.getByRole("link", { name: "새 책 등록하기" }).click();
+  await page.getByRole("button", { name: "새 책 등록하기" }).click();
+  await expect(page.getByRole("dialog", { name: "새 책 등록하기" })).toBeVisible();
   await page.getByLabel("책 제목").fill("별빛 도서관");
   await page.getByLabel("저자").fill("독서 테스트");
   await page.getByLabel("전체 쪽수").fill("80");
@@ -74,8 +137,14 @@ test("first book and illustrated reading journal on a mobile viewport", async ({
 
   await page.getByRole("link", { name: "북카페", exact: true }).click();
   await page.getByRole("button", { name: "대표 책 1번 추가" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /별빛 도서관/ }).click();
-  await expect(page.getByRole("button", { name: "대표 책 1번 교체" })).toBeVisible();
+  const featured = page.getByRole("dialog", { name: "대표 책 고르기" });
+  await featured.getByRole("button", { name: /별빛 도서관/ }).click();
+  await expect(featured.getByRole("button", { name: /별빛 도서관/ })).toHaveAttribute("aria-pressed", "true");
+  await featured.getByRole("button", { name: "닫기" }).click();
+  await expect(page.getByRole("link", { name: /별빛 도서관, .* 읽음/ })).toBeVisible();
+  await page.getByRole("button", { name: "대표 책 변경" }).click();
+  await expect(featured).toBeVisible();
+  await featured.getByRole("button", { name: "닫기" }).click();
   await page.getByRole("link", { name: "꾸미기", exact: true }).click();
   await page.getByRole("button", { name: "내 가구", exact: true }).click();
   await page.getByRole("button", { name: "미리보기", exact: true }).click();

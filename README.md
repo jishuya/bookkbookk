@@ -14,7 +14,7 @@ npm run db:migrate
 npm run dev:full
 ```
 
-브라우저에서 `http://127.0.0.1:5173`을 엽니다. 기존 계정은 **이메일로 로그인**을 선택하세요. 새 계정은 **회원가입**을 눌러 표시 이름, 이메일, 비밀번호(8~128자)를 입력하세요. 가입하면 이메일이 채워진 로그인 화면으로 돌아옵니다. 루트의 `.bookku-mail/`에 생성된 최신 JSON의 `link`를 새 탭에서 열고 **이메일 확인하기**를 누른 다음, 원래 탭에서 비밀번호를 입력해 로그인하세요. 비밀번호를 잊었을 때도 같은 폴더에서 재설정 링크를 확인할 수 있습니다. 메일함에는 로컬 테스트용 일회성 링크가 들어 있으니 개발 계정만 사용하세요.
+브라우저에서 `http://localhost:5173` 또는 `http://127.0.0.1:5173`을 엽니다. 로그인 세션은 주소별로 저장됩니다. 기존 계정은 **이메일로 로그인**을 선택하세요. 새 계정은 **회원가입**을 눌러 표시 이름, 이메일, 비밀번호(8~128자)를 입력하세요. 가입하면 이메일이 채워진 로그인 화면으로 돌아옵니다. 루트의 `.bookku-mail/`에 생성된 최신 JSON의 `link`를 새 탭에서 열고 **이메일 확인하기**를 누른 다음, 원래 탭에서 비밀번호를 입력해 로그인하세요. 비밀번호를 잊었을 때도 같은 폴더에서 재설정 링크를 확인할 수 있습니다. 메일함에는 로컬 테스트용 일회성 링크가 들어 있으니 개발 계정만 사용하세요.
 
 개발 DB는 PostgreSQL `bookkbookk`입니다. 이전 스타터의 `starter_dev` 볼륨을 삭제하지 않고 별도 `bookku_db` 볼륨을 사용합니다. 이전 계정을 옮겨 쓰려면 그 DB를 가리키도록 환경을 지정해 마이그레이션을 적용할 수 있습니다. 0005 이전 계정은 기존 로그인 접근을 유지합니다. `docker compose down -v`는 현재 Compose 볼륨의 개발 데이터를 삭제합니다.
 
@@ -22,13 +22,19 @@ npm run dev:full
 
 이미 PostgreSQL을 준비했다면 `backend/.env`에 `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`를 두고 `npm run db:migrate`, `npm run dev:full`를 실행하세요. `backend/.env`의 `DATABASE_URL`도 지원합니다. 셸이나 루트 `.env`에서 `DATABASE_URL`을 지정하면 그 주소가 우선합니다. `backend/.env`를 사용할 때는 루트 `.env`의 예제 주소를 비워 두세요.
 
+## 샘플 책장
+
+개발 DB 마이그레이션 후 `npm run db:seed`를 실행하면 `books-demo@example.invalid` 계정에 가상의 어린이책 6권과 삽화 표지가 저장됩니다. 최초 실행 시 출력된 비밀번호로 로그인해 **내 책장**을 여세요. 다시 실행하면 빠진 샘플 책만 추가합니다.
+
+기존 계정에 추가하려면 `npm run db:seed -- 이메일주소`를 실행하세요.
+
 ## 환경변수
 
 | 값 | 용도 |
 |---|---|
 | `API_PORT`, `WEB_PORT` | 개발 Express/Vite 포트. 기본 3000과 5173 |
 | `DATABASE_URL`, `TEST_DATABASE_URL` | 개발 `bookkbookk`와 격리된 로컬 `starter_test` |
-| `APP_ORIGIN` | 경로 없이 브라우저가 열 앱 출처. 로컬 예시는 `http://127.0.0.1:5173` |
+| `APP_ORIGIN` | 경로 없이 브라우저가 열 앱 출처. 메일 링크에 이 출처를 사용합니다. `dev:full`과 로컬 PM2 실행에서는 `WEB_PORT`의 `localhost`와 `127.0.0.1`도 요청 출처로 허용합니다. |
 | `AUTH_ENABLED`, `REGISTRATION_ENABLED` | 인증과 공개 가입. 기본값은 활성화 |
 | `SESSION_COOKIE_NAME`, `TRUST_PROXY_HOPS` | 세션 쿠키 이름과 신뢰하는 역방향 프록시 수. 프록시가 전달 헤더를 덮어쓸 때만 신뢰 범위를 설정 |
 | `BOOKKU_MAIL_DIRECTORY` | 개발 전용 파일 메일함. 예시 경로는 백엔드 작업 디렉터리 기준 `../.bookku-mail` |
@@ -40,7 +46,7 @@ npm run dev:full
 
 - 앱 기본 글꼴은 강원특별자치도교육청의 강원교육모두체입니다. 기본 글씨는 Light, 굵은 글씨는 Bold를 사용합니다. 글꼴은 [눈누에서 제공하는 웹폰트](https://noonnu.cc/font_page/802)로 불러오며, 웹폰트에 연결할 수 없으면 시스템 글꼴을 사용합니다. 사용 조건은 [강원교육 서체 안내](https://www.gwe.go.kr/main/content.do?key=m2307211207715)에서 확인할 수 있습니다.
 - 하단 메뉴는 북카페, 내 책장, 기록하기, 꾸미기, 내 기록입니다. 홈과 하단 메뉴에서 책 선택 창을 열 수 있고, 등록한 책이 없으면 첫 책 등록으로 이어집니다.
-- 홈 책장 윗단에는 직접 고른 대표 책 3권, 아랫단에는 나머지 책이 최근 기록 순으로 한 번에 3권씩 표시됩니다. 표지를 누르면 책 상세를 열고, 캐릭터를 누르면 내 계정에서 설정으로 이동할 수 있습니다.
+- 홈 책장 윗단에는 직접 고른 대표 책 3권, 아랫단에는 나머지 책이 최근 기록 순으로 한 번에 3권씩 표시됩니다. 표지를 누르면 책 상세가 열립니다. 홈 오른쪽 위의 **설정**을 누르면 마이페이지가 열립니다. 마이페이지에서 프로필과 앱 설정을 확인하고, **내 계정**에서 표시 이름과 비밀번호를 변경하거나 로그아웃할 수 있습니다.
 - 한 기록에 마지막으로 읽은 쪽, 글, 그림, 사진, 감정 스티커를 자유롭게 조합할 수 있습니다. 같은 책의 앞뒤 기록 사이에서 쪽수를 수정하면 이후에 새로 읽은 쪽수도 재계산합니다. 현재 버전의 진행률은 책 한 권당 한 번의 읽기 흐름을 지원합니다.
 - 출석 날짜는 `Asia/Seoul` 기준입니다. 새로 1쪽 이상 읽으면 출석을 표시하고, 그날 처음 인정될 때 10코인을 지급합니다. 기록을 고쳐도 이미 받은 코인과 가구는 유지되며 같은 날에 재지급하지 않습니다. 이미 보유한 가구는 미리보기 후 적용할 수 있습니다.
 - 캔버스 그림과 사진은 인증이 필요한 PostgreSQL 데이터로 저장합니다. 브라우저에서 사진을 축소·변환하고 서버는 허용한 이미지 형식을 판별해 메타데이터를 제거합니다. JPEG와 PNG를 지원하고, 그 외 형식은 기기 브라우저가 열 수 있으면 JPEG로 변환합니다.
@@ -92,15 +98,23 @@ E2E_URL=http://127.0.0.1:5173 E2E_AUTH=1 \
 
 ```sh
 npm run build -w backend
-pm2 start ecosystem.config.cjs --only bookku-backend
+pm2 start ecosystem.config.cjs --only bookkbookk-backend
 pm2 save
 curl -fsS http://127.0.0.1:3300/api/ready
 ```
 
-PM2 백엔드가 실행 중이면 프로젝트 루트나 `frontend/`에서 `npm run dev`로 Vite만 켭니다. Vite는 기본으로 PM2 백엔드의 3300번 포트에 연결합니다. 백엔드와 Vite를 함께 띄우는 개발 환경에서는 루트에서 `npm run dev:full`을 사용합니다. 백엔드 코드를 변경한 뒤에는 `npm run build -w backend`와 `pm2 restart bookku-backend`를 실행합니다.
+PM2 백엔드가 실행 중이면 프로젝트 루트나 `frontend/`에서 `npm run dev`로 Vite만 켭니다. Vite는 기본으로 PM2 백엔드의 3300번 포트에 연결합니다. 백엔드와 Vite를 함께 띄우는 개발 환경에서는 루트에서 `npm run dev:full`을 사용합니다. 백엔드 코드를 변경한 뒤에는 `npm run build -w backend`와 `pm2 restart bookkbookk-backend`를 실행합니다.
 
 ## 앱 공통 모달
 
 `useFeedback()`의 `showAlert({ title, message })`로 오류를 안내하고, `showSuccess({ title, message })`로 완료를 알립니다. `await askConfirm({ title, message })`가 `true`일 때만 작업을 진행합니다. `message`와 확인 버튼 문구를 바꾸는 `confirmText`는 생략할 수 있습니다.
 
 `npm run dev` 실행 후 `/dev/components`의 알림창, 확인창, 완료창에서 세 모달을 확인할 수 있습니다.
+
+짧은 안내에는 `<Overlay size="small">`로 책 아이콘과 분홍 밑줄이 있는 모달을 표시합니다. 안내 문구는 `description`에, 주요 버튼은 `footer`에 넣고 버튼에 `overlay-small-action` 클래스를 적용합니다. 등록한 책이 없는 계정으로 로그인한 뒤 **기록하기**에서 확인할 수 있습니다.
+
+내용이 긴 화면에는 `<Overlay size="large">`를 사용합니다. 본문이 길면 본문만 스크롤되고, `footer`에 넣은 버튼은 하단에 표시됩니다. 주요 버튼에는 `bk-button overlay-large-action` 클래스를 함께 적용합니다. 로그인 후 내 책장의 빈 칸을 누르면 새 책 등록 모달에서 이 디자인을 확인할 수 있습니다.
+
+### 책 제목·ISBN 검색
+
+[국립중앙도서관 Open API](https://www.nl.go.kr/NL/contents/N31101010000.do)에서 ISBN 서지정보 인증키를 발급받아 서버의 `NLK_ISBN_API_KEY`로 설정하세요. 로컬에서는 루트 `.env`에 추가한 뒤 `npm run db:migrate`와 `npm run dev:full`을 실행합니다. 로그인 후 `내 책장 → 새 책 등록`에서 제목이나 ISBN을 검색하고 판본을 선택하면 등록 폼이 채워집니다. 쪽수가 누락되면 직접 입력하세요. 표지는 도서관이 제공하는 HTTPS 주소로 표시되며, 표지가 없으면 직접 업로드하거나 기본 표지를 사용할 수 있습니다. 인증키가 없어도 직접 등록할 수 있습니다.

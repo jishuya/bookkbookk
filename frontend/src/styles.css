@@ -121,6 +121,223 @@
   max-height: calc(var(--overlay-height, 100dvh) - max(2rem, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
 }
 
+.overlay--modal {
+  width: min(calc(100% - 1.5rem), 24.5rem);
+}
+
+.overlay--modal::backdrop {
+  background: rgb(50 30 16 / 40%);
+}
+
+.overlay--modal .overlay-panel {
+  overflow: hidden;
+  border: 1px solid #ecd3b5;
+  border-radius: 1.5rem;
+  background: #fcf6ed;
+  color: #5c493c;
+  box-shadow: 0 .4rem 1.5rem rgb(73 44 22 / 20%);
+}
+
+.overlay--modal .overlay-header {
+  align-items: center;
+}
+
+.overlay--modal .overlay-title {
+  color: #735036;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.overlay--modal .overlay-description {
+  color: #856044;
+  font-size: .875rem;
+}
+
+.overlay-close-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 1px solid #e7b993;
+  border-radius: 50%;
+  background: #fff5e6;
+  color: #735036;
+  box-shadow: 0 2px #dba77c45;
+}
+
+.overlay-close-icon:hover:not(:disabled) {
+  background: #ffe1c4;
+}
+
+.overlay-close-icon:focus-visible {
+  outline: 2px solid #a44e32;
+  outline-offset: 2px;
+}
+
+.overlay-close-icon span {
+  position: relative;
+  width: .8rem;
+  height: .8rem;
+}
+
+.overlay-close-icon span::before,
+.overlay-close-icon span::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - .75px) 0 auto;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+.overlay-close-icon span::after {
+  transform: rotate(-45deg);
+}
+
+.overlay--modal:not(.feedback-modal) .overlay-footer {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.overlay--small {
+  width: min(calc(100% - .75rem), 35.75rem);
+}
+
+.overlay--small.overlay--modal .overlay-panel {
+  gap: clamp(.85rem, 3.6vw, 1.5rem);
+  padding: clamp(1rem, 4vw, 1.5rem) clamp(1.1rem, 7vw, 3rem) clamp(1.25rem, 5.5vw, 2.2rem);
+  border: 0;
+  background: transparent;
+  border-image: url("./assets/bookku/small-modal-frame.webp") 82 125 88 145 fill / 2.5rem 3.25rem 2.75rem stretch;
+  box-shadow: none;
+  filter: drop-shadow(0 .45rem .65rem rgb(73 44 22 / 20%));
+}
+
+.overlay--small .overlay-header {
+  position: relative;
+  padding: 0;
+}
+
+.overlay--small.overlay--modal .overlay-title {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding-inline-end: 2.75rem;
+  color: #623418;
+  font-size: clamp(1.15rem, 4.7vw, 2rem);
+  line-height: 1.25;
+}
+
+.overlay--small .overlay-title::before {
+  content: "";
+  flex: 0 0 clamp(2.4rem, 11vw, 4.25rem);
+  aspect-ratio: 1;
+  background: url("./assets/bookku/small-modal-book.webp") center / contain no-repeat;
+}
+
+.overlay--small .overlay-title span {
+  position: relative;
+  isolation: isolate;
+  padding: 0 .12em .1em;
+}
+
+.overlay--small .overlay-title span::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 .05em;
+  height: .49em;
+  border-radius: 999px;
+  background: #ffd0d1;
+}
+
+.overlay--small.overlay--modal .overlay-description {
+  margin-top: clamp(.5rem, 2vw, .85rem);
+  color: #705b51;
+  font-size: clamp(.95rem, 3.6vw, 1.35rem);
+  font-weight: 700;
+}
+
+.overlay--small .overlay-close-icon {
+  position: absolute;
+  inset: 0 -.5rem auto auto;
+}
+
+.overlay--small .overlay-footer {
+  padding: 0;
+}
+
+.overlay-small-action {
+  width: 100%;
+  min-height: clamp(3rem, 12vw, 4.6rem);
+  padding: .55rem 1.25rem;
+  border-image: url("./assets/bookku/small-modal-primary.webp") 90 102 fill / 50% clamp(1.55rem, 5.8vw, 2.5rem) stretch;
+  color: white;
+  font-size: clamp(1.1rem, 4.4vw, 1.75rem);
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgb(101 36 50 / 65%);
+  cursor: pointer;
+}
+
+.overlay-small-action:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.overlay--large {
+  width: min(calc(100% - 1.25rem), 32rem);
+}
+
+.overlay--large.overlay--modal .overlay-panel {
+  padding: 3.35rem 0 2.8rem;
+  border: 0;
+  border-image: url("./assets/bookku/large-modal-frame.webp") 181 145 138 248 fill / 4.65rem 3.65rem 3.4rem 7rem stretch;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 .55rem .9rem rgb(61 35 24 / 28%));
+}
+
+.overlay--large .overlay-header {
+  position: relative;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding-top: 0;
+  padding-inline: 4.25rem;
+  text-align: center;
+}
+
+.overlay--large .overlay-header > div {
+  width: min(100%, 19rem);
+}
+
+.overlay--large.overlay--modal .overlay-title {
+  display: grid;
+  place-items: center;
+  min-height: 3.45rem;
+  padding: .75rem 1.2rem .35rem;
+  border-image: url("./assets/bookku/large-modal-title.webp") 78 145 67 145 fill / 1.45rem 2.6rem 1.15rem stretch;
+  color: #55301c;
+  font-size: clamp(1.15rem, 4.5vw, 1.45rem);
+}
+
+.overlay--large .overlay-subtitle {
+  padding-inline-start: 1.35rem;
+  background: url("./assets/bookku/large-modal-star.webp") left top .18em / 1rem auto no-repeat;
+}
+
+.overlay--large .overlay-close-icon {
+  position: absolute;
+  inset-block-start: -1.65rem;
+  inset-inline-end: .85rem;
+}
+
+.overlay--large.overlay--modal .overlay-footer {
+  padding-bottom: 0;
+}
+
 .overlay--sheet {
   inset-block-start: auto;
   width: min(100%, 44rem);
@@ -145,24 +362,12 @@
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-.feedback-modal {
-  width: min(calc(100% - 2rem), 19rem);
-}
-
-.feedback-modal .overlay-panel {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid #e6d7c5;
-  border-radius: 1.4rem;
-  background: #fffaf2;
-  color: #5c321d;
-  box-shadow: 0 .35rem 1.25rem #432a252e;
-}
+.feedback-modal .overlay-panel { position: relative; }
 
 .feedback-modal header {
   display: block;
   min-height: 0;
-  padding: 1rem 2rem 0;
+  padding: 1rem 4rem 0;
   overflow: auto;
   overscroll-behavior: contain;
   text-align: center;
@@ -175,30 +380,9 @@
   object-fit: contain;
 }
 
-.feedback-modal h2 {
-  font-size: 1.125rem;
-  font-weight: 800;
-  line-height: 1.4;
-}
-
-.feedback-modal header p {
-  margin-top: .3rem;
-  color: #774b35;
-  font-size: .925rem;
-}
-
 .feedback-modal .overlay-close-icon {
   position: absolute;
-  inset: .55rem .55rem auto auto;
-  min-height: 2rem;
-  width: 2rem;
-  height: 2rem;
-  border-color: #efdaaa;
-  color: inherit;
-}
-
-.feedback-modal .overlay-close-icon span {
-  width: .85rem;
+  inset: .75rem .75rem auto auto;
 }
 
 .feedback-modal footer {
@@ -219,9 +403,9 @@
 }
 
 .feedback-modal .feedback-modal-confirm {
-  border-color: #f1ae23;
-  background: linear-gradient(#ffe788, #ffcb38);
-  color: #51300b;
+  border-color: #e9a08d;
+  background: linear-gradient(#f9b7a8, #f1a18f);
+  color: #62392c;
 }
 
 .feedback-modal .feedback-modal-confirm:only-child {
@@ -229,7 +413,7 @@
 }
 
 .feedback-modal .feedback-modal-cancel {
-  border-color: #bdddf6;
-  background: linear-gradient(#eef8ff, #cfe8fc);
-  color: #214c72;
+  border-color: #efc79c;
+  background: #ffecd8;
+  color: #735036;
 }

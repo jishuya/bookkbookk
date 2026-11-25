@@ -1,7 +1,8 @@
 import { readdir, writeFile } from "node:fs/promises";
 import { normalizeEmail } from "./auth.js";
-import { createPool } from "./db.js";
+import { createPool, databaseUrl } from "./db.js";
 import { migrate, migrationDirectory } from "./migrations.js";
+import { seedSampleBooks } from "./sample-books.js";
 
 const [command, argument] = process.argv.slice(2);
 if (command === "create") {
@@ -16,13 +17,17 @@ if (command === "create") {
   console.log(file);
 } else if (["migrate", "migrate-test", "seed", "expire-sessions", "promote-admin", "expire-push"].includes(command)) {
   if (command === "seed" && process.env.NODE_ENV === "production") throw new Error("시드 명령은 개발 환경 전용입니다.");
+  if (command === "seed" && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(databaseUrl()).hostname)) {
+    throw new Error("시드 명령은 로컬 DB에서만 실행할 수 있습니다.");
+  }
   const pool = createPool(command === "migrate-test");
   try {
     if (command === "seed") {
       const result = await pool.query("SELECT current_database() AS name");
       if (result.rows[0].name !== "bookkbookk") throw new Error("bookkbookk DB에서만 시드를 실행할 수 있습니다.");
-      await pool.query("INSERT INTO users (email, display_name, password_hash) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING",
-        ["example@example.invalid", "개발 예제", "!"]);
+      const email = normalizeEmail(argument);
+      if (argument !== undefined && !email) throw new Error("샘플 책을 추가할 기존 계정의 이메일을 확인하세요.");
+      await seedSampleBooks(pool, email || undefined);
     } else if (command === "promote-admin") {
       const email = normalizeEmail(argument);
       if (!email) throw new Error("관리자로 지정할 기존 사용자의 이메일을 입력하세요.");

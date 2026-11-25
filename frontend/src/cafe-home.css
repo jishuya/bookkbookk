@@ -12,66 +12,15 @@
   min-height: 0;
 }
 .bk-home {
-  --home-greeting-font-size: 4.6cqi;
   display: grid;
   flex: 1;
   min-height: 0;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   color: #57341c;
   background:
     url("./assets/bookku/room/floor.webp") center bottom / 100% 59cqi no-repeat,
     radial-gradient(ellipse at 48% 22%, #fff8e9, #ffe8cd 78%, #f8d2ac);
 }
-.bk-home-greeting {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: 17cqi 1fr auto;
-  align-items: center;
-  min-height: 12cqi;
-  padding-inline: 3.7cqi;
-  margin-top: -.8cqi;
-}
-.bk-home-greeting a {
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  margin-block: -4.4cqi -.8cqi;
-  padding: 0;
-  border: 2px solid #c58b52;
-  border-radius: 50%;
-  overflow: hidden;
-  background: #fff4e3;
-  box-shadow: 0 2px 4px #aa623926;
-}
-.bk-home-greeting a img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transform: scale(1.2);
-}
-.bk-home-greeting > strong,
-.bk-home-greeting .bk-coin {
-  border: 1px solid rgb(255 250 241 / 80%);
-  border-radius: 999px;
-  background: rgb(255 245 229 / 68%);
-  box-shadow: 0 2px 4px #aa623926;
-}
-.bk-home-greeting > strong, .bk-home-greeting .bk-coin {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: max-content;
-  min-height: 8.5cqi;
-  padding: .3rem 2.4cqi;
-  font-size: var(--home-greeting-font-size);
-  font-weight: 900;
-}
-.bk-home-greeting > strong { margin-left: -1.3cqi; padding-left: 3cqi; }
-.bk-home-greeting .bk-coin { min-width: 31cqi; padding: 0; font-size: 6.3cqi; gap: 3cqi; }
-.bk-home-greeting .bk-coin img { width: 7.2cqi; height: 7.2cqi; object-fit: contain; clip-path: circle(50%); }
 .bk-home .bk-stats {
   position: relative;
   z-index: 1;
@@ -94,7 +43,7 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  place-items: end center;
+  place-items: start center;
   min-width: 0;
   min-height: 0;
   margin-top: -3.5cqi;
@@ -117,15 +66,18 @@
 
 /* Each shelf image has its rails at different heights. */
 .bk-home-room {
+  --furniture-offset: 4.5cqi;
+  --sofa-offset: 3.5cqi;
   --shelf-art: url("./assets/bookku/room/shelf.webp");
   --sofa-art: url("./assets/bookku/room/sofa.webp");
   --table-art: url("./assets/bookku/room/table.webp");
   --first-rail: 37.2%;
   --second-rail: 63.5%;
+  --third-rail: 84.2%;
   position: relative;
   isolation: isolate;
   height: 123cqi;
-  overflow: hidden;
+  clip-path: inset(0 0 calc(0px - var(--furniture-offset) - var(--sofa-offset)));
 }
 .bk-home-room::before {
   content: "";
@@ -138,24 +90,26 @@
   --shelf-art: url("./assets/bookku/room/shelf-green.webp");
   --first-rail: 41%;
   --second-rail: 64%;
+  --third-rail: 87.5%;
 }
 .bk-home-room[data-shelf="shelf-blue"] {
   --shelf-art: url("./assets/bookku/room/shelf-blue.webp");
   --first-rail: 39%;
   --second-rail: 57%;
+  --third-rail: 74.6%;
 }
 .bk-home-room[data-shelf="shelf-purple"] {
   --shelf-art: url("./assets/bookku/room/shelf-purple.webp");
   --first-rail: 44%;
   --second-rail: 64%;
+  --third-rail: 85.4%;
 }
 .bk-home-room[data-sofa="sofa-mint"] { --sofa-art: url("./assets/bookku/room/sofa-mint.webp"); }
 .bk-home-room[data-table="table-honey"] { --table-art: url("./assets/bookku/room/table-honey.webp"); }
 .bk-home-shelf {
   position: absolute;
-  inset: 0 4% auto 5.5%;
+  inset: 7.5cqi 4% auto 5.5%;
   height: 108cqi;
-  isolation: isolate;
 }
 .bk-home-shelf::before {
   content: "";
@@ -165,18 +119,70 @@
   background: var(--shelf-art) center / 100% 100% no-repeat;
 }
 .bk-home-room[data-shelf="shelf-pink"] .bk-home-shelf::before { filter: hue-rotate(-28deg) saturate(.75); }
+.bk-chip.bk-home-featured-edit {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto auto 6%;
+  min-height: 0;
+  padding: 0 .6rem;
+  font-size: clamp(.95rem, 4.1cqi, 1.15rem);
+  line-height: 1.3;
+  white-space: nowrap;
+}
 .bk-home-shelf-row {
   position: absolute;
   inset: auto 7% calc(100% - var(--first-rail)) 7%;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2cqi;
-  height: 24.5cqi;
+  height: 27cqi;
 }
-.bk-home-shelf-row + .bk-home-shelf-row {
-  bottom: calc(100% - var(--second-rail));
-  height: min(24cqi, calc(var(--second-rail) - var(--first-rail) - 2.4cqi));
+.bk-home-spine-row {
+  --rail: var(--second-rail);
+  --previous-rail: var(--first-rail);
+  position: absolute;
+  z-index: 1;
+  inset: auto 7% calc(100% - var(--rail) - 1cqi) 7%;
+  display: flex;
+  align-items: end;
+  height: min(22cqi, calc(var(--rail) - var(--previous-rail) - 2.4cqi));
+  pointer-events: none;
 }
+.bk-home-spine-row + .bk-home-spine-row {
+  --rail: var(--third-rail);
+  --previous-rail: var(--second-rail);
+}
+.bk-home-spine {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  justify-items: center;
+  height: 100%;
+  padding: 3cqi 0 .75cqi;
+  color: #241711;
+  text-shadow: 0 0 2px #fff9;
+  font-size: clamp(.65rem, 3.2cqi, .85rem);
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: auto;
+}
+.bk-home-spine::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: 1cqi;
+  background: url("./assets/bookku/home-book-spine.webp") center / 100% 100% no-repeat;
+  filter: var(--spine-filter);
+}
+.bk-home-spine span {
+  writing-mode: vertical-rl;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bk-home-spine:hover, .bk-home-spine:focus-visible { filter: brightness(1.1); }
 .bk-home-window, .bk-home-lamp, .bk-home-furniture > div {
   position: absolute;
   pointer-events: none;
@@ -184,6 +190,7 @@
 }
 .bk-home-window {
   --art: url("./assets/bookku/room/window-tall.webp");
+  z-index: -1;
   inset: 13.5cqi -7cqi auto auto;
   width: 21cqi;
   aspect-ratio: 283 / 850;
@@ -191,15 +198,15 @@
 }
 .bk-home-lamp {
   --art: url("./assets/bookku/home-lamp.webp");
-  z-index: 1;
+  z-index: 3;
   inset: 2cqi auto auto .6cqi;
   width: 14cqi;
   height: 16cqi;
   transform: scaleX(-1);
 }
-.bk-home-furniture { position: absolute; inset: 3cqi 0 0; pointer-events: none; }
+.bk-home-furniture { position: absolute; inset: 3cqi 0 calc(-1 * var(--furniture-offset)); pointer-events: none; }
 .bk-home-chair { --art: var(--sofa-art); inset: auto 2% 0 auto; width: 35%; height: 34cqi; transform: scaleX(-1); }
-.bk-home-sofa { --art: var(--sofa-art); inset: auto auto 1% .8%; width: 41%; height: 36cqi; }
+.bk-home-sofa { --art: var(--sofa-art); inset: auto auto calc(1% - var(--sofa-offset)) .8%; width: 41%; height: 36cqi; }
 .bk-home-bear {
   --art: url("./assets/bookku/room/bear.webp");
   inset: auto 5.5% 6.8% auto;
@@ -208,10 +215,18 @@
 }
 .bk-home-table { --art: var(--table-art); inset: auto 24% .7% auto; width: 38%; height: 33cqi; }
 .bk-home-slot { position: relative; min-width: 0; display: grid; align-items: end; justify-items: center; }
-.bk-home-cover { position: absolute; inset: 0; display: block; }
-.bk-home-cover .bk-cover { aspect-ratio: auto; height: 100%; }
-.bk-home-cover .bk-cover strong { font-size: 3.6cqi; line-height: 1.2; padding: .3cqi 0; }
+.bk-home-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+}
+.bk-home-cover .bk-cover { aspect-ratio: auto; width: 86%; height: 86%; }
+.bk-home-cover .bk-cover strong { display: none; }
 .bk-home-cover .bk-room-progress {
+  bottom: -2cqi;
+  z-index: 3;
   font-size: 3.05cqi;
   min-width: 9.5cqi;
   text-align: center;
@@ -220,65 +235,51 @@
   border: 1px solid #fffaf1;
   box-shadow: 0 2px 3px #6d3b2350;
 }
-.bk-home-add {
+.bk-home-slot > .bk-book-rest::after {
+  inset-inline: 7%;
+  height: 11%;
+}
+.bk-home-cover.bk-book-rest::after { bottom: -3cqi; }
+.bk-home-empty-rest, .bk-home-add {
   position: relative;
-  display: grid;
-  place-content: center;
-  justify-items: center;
   width: min(100%, max(46px, 74%));
-  height: 90%;
-  padding: 0 0 8% 1cqi;
+  height: 100%;
   border: 1px solid #9a562b;
   border-radius: .28rem .42rem .28rem .18rem;
-  color: #522a16;
-  font-size: clamp(1.125rem, 5cqi, 1.5rem);
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
   background:
     repeating-linear-gradient(96deg, transparent 0 5px, #80421815 6px, transparent 9px 13px),
     linear-gradient(90deg, #b8703e 0 12%, #e4ad73 13%, #f1cb94 21%, #e6b179 100%);
   box-shadow: inset 0 1px 0 #fff4cb9c, inset -2px 0 0 #a360343d, 0 2px 3px #48221150;
 }
-.bk-home-slot:first-child > .bk-home-add { translate: .9cqi 0; }
-.bk-home-slot:last-child > .bk-home-add { translate: -.9cqi 0; }
+.bk-home-add {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  height: 90%;
+  padding: 0 0 8% 1cqi;
+  color: #522a16;
+  font-size: clamp(1.125rem, 5cqi, 1.5rem);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.bk-home-empty-rest {
+  width: 64%;
+  height: 84%;
+  translate: 0 3cqi;
+}
+.bk-home-slot:first-child > .bk-home-empty-rest { translate: .9cqi 3cqi; }
+.bk-home-slot:last-child > .bk-home-empty-rest { translate: -.9cqi 3cqi; }
 .bk-home-add-label { font-size: clamp(.625rem, 3cqi, .875rem); }
 .bk-home-add:hover { filter: brightness(1.06); }
 .bk-home-add:active { transform: translateY(1px); }
-.bk-home-replace {
-  position: absolute;
-  display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
-  max-width: 100%;
-  border-radius: 50%;
-  color: #653a20;
-  font-weight: 900;
-  top: -.8rem;
-  right: -.2rem;
-  align-items: start;
-  justify-items: end;
-  padding-right: .22rem;
-  line-height: 1.25rem;
-  isolation: isolate;
-}
-.bk-home-replace::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 50%;
-  background: #fff0d1;
-  z-index: -1;
-}
 .bk-home-room .bk-room-object { pointer-events: none; }
 .bk-home-room .bk-room-plant { bottom: 10%; width: 9%; height: 14%; }
 .bk-home-room .bk-room-light { left: 3%; top: 9%; width: 9%; height: 7%; }
 .bk-home-room .bk-room-decor { bottom: 14%; width: 9%; height: 8%; }
 .bk-home-pager {
   position: absolute;
+  z-index: 2;
   inset: 49% 0 auto;
   display: flex;
   justify-content: space-between;
@@ -336,7 +337,6 @@
   }
 }
 @media (max-height: 42rem) {
-  .bk-home-greeting { grid-template-columns: 14cqi 1fr auto; min-height: 10cqi; }
   .bk-home .bk-stats.bk-book-stats > div { min-height: 11cqi; }
   .bk-home-action { min-height: max(3.15rem, 16cqi); }
   .bk-home .bk-home-read { min-height: max(3rem, 15.5cqi); }

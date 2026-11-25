@@ -1,6 +1,7 @@
 import express, { Router } from "express";
 import type { Pool, PoolClient } from "pg";
 import { decodeBookkuImage } from "./bookku-images.js";
+import { bookCoverUrl, searchBooks } from "./book-search.js";
 import { ApiError } from "./api-error.js";
 import { originGuard, requireUser, type AuthConfig } from "./auth.js";
 
@@ -81,7 +82,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const client = await pool.connect();
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const books = await client.query(`SELECT b.id, title, author, total_pages, cover_id, featured_slot, created_at,
+      const books = await client.query(`SELECT b.id, title, author, total_pages, cover_id, cover_url, featured_slot, created_at,
         COALESCE((SELECT max(last_page) FROM reading_records WHERE book_id = b.id), 0)::int AS current_page
         FROM books b WHERE user_id = $1 ORDER BY created_at DESC, id`, [owner]);
       const records = await client.query(`SELECT r.id, r.book_id, (r.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day, r.last_page, r.text, r.mood, r.drawing_id, r.photo_id,
@@ -107,17 +108,26 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     response.type(image.mime).send(image.bytes);
   });
 
+  router.get("/books/search", async (request, response) => {
+    const query = string(request.query.q, 150, true);
+    const rawPage = request.query.page ?? "1";
+    if (typeof rawPage !== "string" || !/^[1-9]\d{0,6}$/.test(rawPage)) invalid("검색 페이지를 확인해 주세요.");
+    response.set("Cache-Control", "no-store").json(await searchBooks(query, Number(rawPage)));
+  });
+
   router.post("/books", async (request, response) => {
     const owner = response.locals.user.id;
     const book = id(request.body?.id);
     const title = string(request.body?.title, 150, true);
     const author = string(request.body?.author ?? "", 100);
     const pages = integer(request.body?.pages, 1, 100000);
+    const coverUrl = bookCoverUrl(request.body?.coverUrl);
+    if (request.body?.coverUrl != null && !coverUrl) invalid("표지 이미지 주소를 확인해 주세요.");
     await transaction(pool, owner, async (db) => {
       const existing = await db.query("SELECT 1 FROM books WHERE id = $1 AND user_id = $2", [book, owner]);
       if (existing.rowCount) return;
       const cover = await attach(db, owner, request.body?.cover);
-      await db.query("INSERT INTO books (id, user_id, title, author, total_pages, cover_id) VALUES ($1,$2,$3,$4,$5,$6)", [book, owner, title, author, pages, cover]);
+      await db.query("INSERT INTO books (id, user_id, title, author, total_pages, cover_id, cover_url) VALUES ($1,$2,$3,$4,$5,$6,$7)", [book, owner, title, author, pages, cover, coverUrl]);
     });
     response.status(201).json({ id: book });
   });

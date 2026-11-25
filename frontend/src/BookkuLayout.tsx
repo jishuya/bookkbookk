@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { request } from "./api";
 import { authWrite, useAuth } from "./auth";
 import { BookkuContext, type BookkuData } from "./bookku-data";
@@ -19,7 +19,7 @@ const tabs = [
 const pageTitles = [
   ["/login", "로그인"], ["/register", "회원가입"], ["/verify-email", "이메일 확인"],
   ["/forgot-password", "비밀번호 재설정"], ["/reset-password", "비밀번호 재설정"],
-  ["/settings", "설정"], ["/account", "내 계정"], ["/admin", "개발자 모드"],
+  ["/settings", "마이페이지"], ["/account", "내 계정"], ["/admin", "개발자 모드"],
   ["/books", "내 책장"], ["/books/new", "새 책 등록하기"], ["/books/:id", "책 이야기"],
   ["/record", "기록하기"], ["/decorate", "꾸미기"], ["/journal", "내 독서 기록"],
   ...(import.meta.env.DEV ? [["/dev/components", "UI 예제"]] : []),
@@ -31,7 +31,8 @@ export function BookkuLayout() {
   const navigate = useNavigate();
   const loginScreen = !!matchPath("/login", location.pathname);
   const bookshelfScreen = !!matchPath("/books", location.pathname);
-  const homeScreen = !!matchPath("/", location.pathname) || (!!matchPath("/record", location.pathname) && location.state?.fromCafe === true);
+  const homeRoute = !!matchPath("/", location.pathname);
+  const homeScreen = homeRoute || (!!matchPath("/record", location.pathname) && location.state?.fromCafe === true);
   const publicScreen = /^\/(login|register|verify-email|forgot-password|reset-password)(\/|$)/i.test(location.pathname);
   const main = useRef<HTMLElement>(null);
   const query = new URLSearchParams(location.search);
@@ -63,13 +64,16 @@ export function BookkuLayout() {
   }, [session, userId]);
 
   return <div className="bk-shell" data-route={loginScreen ? "login" : homeScreen ? "home" : bookshelfScreen ? "bookshelf" : undefined}>
-    <header className="bk-page-heading">
-      {!homeScreen && !loginScreen && !bookshelfScreen && <button type="button" className="bk-round" aria-label="뒤로" onClick={() => {
+    {!loginScreen && <header className="bk-page-heading">
+      {!homeScreen && !bookshelfScreen && <button type="button" className="bk-round" aria-label="뒤로" onClick={() => {
         if (window.history.state?.idx > 0) navigate(-1);
         else navigate("/", { replace: true });
       }}>‹</button>}
       <h1>{title}</h1>
-    </header>
+      {homeRoute && auth.state.kind === "user" && <Link className="bk-round bk-home-settings" to="/settings">
+        설정
+      </Link>}
+    </header>}
     <main ref={main} tabIndex={-1} className="bk-content">
       <OfflineNotice />
       <PageBoundary><Outlet /></PageBoundary>

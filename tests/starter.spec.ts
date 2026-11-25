@@ -1,10 +1,37 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
+for (const failedEndpoint of ["features", "auth/me"]) {
+  test(`opens login when /api/${failedEndpoint} cannot be reached`, async ({ page }) => {
+    await page.route("**/api/features", (route) => failedEndpoint === "features"
+      ? route.abort()
+      : route.fulfill({ json: { auth: true, registration: true, push: false } }));
+    await page.route("**/api/auth/me", (route) => route.abort());
+
+    await page.goto("/books?view=all#saved");
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.locator(".bk-page-heading")).toHaveCount(0);
+    await page.getByRole("link", { name: "이메일로 로그인" }).click();
+    const login = page.getByRole("dialog", { name: "이메일로 로그인" });
+    await expect(login).toBeVisible();
+
+    await page.route("**/api/auth/login", (route) => route.fulfill({
+      json: { user: { id: "reader", email: "reader@example.com", display_name: "Reader", role: "user" } },
+    }));
+    await page.route("**/api/bookku", (route) => route.abort());
+    await login.getByLabel("이메일").fill("reader@example.com");
+    await login.getByLabel("비밀번호", { exact: true }).fill("example-password");
+    await login.getByRole("button", { name: "로그인", exact: true }).click();
+    await expect(page).toHaveURL(/\/books\?view=all#saved$/);
+    await expect(page.getByRole("heading", { name: "내 책장" })).toBeVisible();
+  });
+}
+
 test("private routes, unknown routes, and backend health", async ({ page, request }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "이메일로 로그인" })).toBeVisible();
+  await expect(page.locator(".bk-page-heading")).toHaveCount(0);
   await page.goto("/books");
   await expect(page).toHaveURL(/\/login$/);
   expect((await request.get("/api/health")).ok()).toBeTruthy();
@@ -157,7 +184,8 @@ test("account routes, cookie, and logout in two tabs", async ({ page, context })
 test("production files, manifest, and offline isolation", async ({ page, context, request }) => {
   test.skip(process.env.E2E_PRODUCTION !== "1", "Run against a production server.");
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "이메일로 로그인" })).toBeVisible();
+  await expect(page.locator(".bk-page-heading")).toHaveCount(0);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const manifest = await request.get("/manifest.webmanifest");
   expect(manifest.ok()).toBeTruthy();

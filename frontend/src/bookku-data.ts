@@ -6,6 +6,7 @@ export type Book = {
   author: string;
   total_pages: number;
   current_page: number;
+  cover_url?: string | null;
   cover_id: string | null;
   featured_slot: number | null;
   created_at: string;

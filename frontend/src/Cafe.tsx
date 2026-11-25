@@ -1,10 +1,9 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router";
-import { BookCover, bookPercent, BookStats, ChooseBook } from "./Books";
-import { categories, type Book, type Category, type Furniture, useBookku } from "./bookku-data";
+import { BookCover, bookPercent, BookStats, FeaturedBookPicker, featuredSlots } from "./Books";
+import { categories, type Category, type Furniture, useBookku } from "./bookku-data";
 import { useFeedback } from "./feedback";
 import floor from "./assets/bookku/cafe-floor.webp";
-import logo from "./assets/bookku/app-logo.webp";
 import counter from "./assets/bookku/shop-counter.webp";
 import meadowCover from "./assets/bookku/home-cover-meadow.webp";
 import forestCover from "./assets/bookku/home-cover-forest.webp";
@@ -12,15 +11,19 @@ import spaceCover from "./assets/bookku/home-cover-space.webp";
 import dinosaurCover from "./assets/bookku/home-cover-dinosaur.webp";
 import oceanCover from "./assets/bookku/home-cover-ocean.webp";
 import moonCover from "./assets/bookku/home-cover-moon.webp";
-import { homeIcons } from "./home-icons";
 import "./cafe-home.css";
 
 const shelfImages = import.meta.glob<string>("./assets/bookku/shelf-*.webp", { eager: true, query: "?url", import: "default" });
 const defaultRoom = Object.keys(categories);
 const coverArt = [meadowCover, forestCover, spaceCover, dinosaurCover, oceanCover, moonCover];
+const spineHues = [0, 30, 55, 115, 145, 175, 205, 230, 255, 320, null, 285];
+const spineFilters = spineHues.map((hue) => hue === null
+  ? "grayscale(1) brightness(1.14)"
+  : `hue-rotate(${hue}deg) saturate(.55) brightness(1.12)`);
+const spinesPerRow = 6;
 
-export function Coin({ value, icon }: { value: number; icon?: string }) {
-  return <span className="bk-coin">{icon ? <img src={icon} alt="코인" /> : "🪙"} <strong>{value.toLocaleString("ko-KR")}</strong></span>;
+export function Coin({ value }: { value: number }) {
+  return <span className="bk-coin">🪙 <strong>{value.toLocaleString("ko-KR")}</strong></span>;
 }
 
 export function CafeRoom({ preview, interactive = true }: { preview?: Furniture; interactive?: boolean }) {
@@ -63,12 +66,12 @@ export function CafeRoom({ preview, interactive = true }: { preview?: Furniture;
   </section>;
 }
 
-function homeCoverIndex(title: string) {
-  const hash = Array.from(title).reduce((sum, character) => Math.imul(sum, 31) + character.charCodeAt(0), 0);
-  return (hash >>> 0) % coverArt.length;
+function hashText(text: string) {
+  const hash = Array.from(text).reduce((sum, character) => Math.imul(sum, 31) + character.charCodeAt(0), 0);
+  return hash >>> 0;
 }
 
-function HomeRoom({ onPick }: { onPick: (slot: number) => void }) {
+function HomeRoom({ onPick }: { onPick: () => void }) {
   const { data } = useBookku();
   const [page, setPage] = useState(0);
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -78,14 +81,14 @@ function HomeRoom({ onPick }: { onPick: (slot: number) => void }) {
     const book = booksById.get(id);
     return book ? [book] : [];
   });
-  const pages = Math.max(1, Math.ceil(books.length / 3));
+  const spinesPerPage = spinesPerRow * 2;
+  const pages = Math.max(1, Math.ceil(books.length / spinesPerPage));
   const current = Math.min(page, pages - 1);
   const room = Object.fromEntries(data.furniture.filter((item) => data.room[item.category] === item.id)
     .map((item) => ["--room-" + item.category, item.color])) as CSSProperties;
-  const rows = [
-    Array.from({ length: 3 }, (_, index) => data.books.find((book) => book.featured_slot === index + 1)),
-    Array.from({ length: 3 }, (_, index) => books[current * 3 + index]),
-  ];
+  const featured = featuredSlots.map((slot) => data.books.find((book) => book.featured_slot === slot));
+  const visibleBooks = books.slice(current * spinesPerPage, (current + 1) * spinesPerPage);
+  const spineRows = [visibleBooks.slice(0, spinesPerRow), visibleBooks.slice(spinesPerRow)];
 
   return <section className="bk-home-room" aria-label="북카페 책장" style={room} data-shelf={data.room.shelf} data-sofa={data.room.sofa} data-table={data.room.table}
     onTouchStart={(event) => {
@@ -107,17 +110,29 @@ function HomeRoom({ onPick }: { onPick: (slot: number) => void }) {
     <div className="bk-home-window" aria-hidden="true" />
     <div className="bk-home-lamp" aria-hidden="true" />
     <div className="bk-home-shelf">
-      {rows.map((row, rowIndex) => <div className="bk-home-shelf-row" key={rowIndex}>
-        {row.map((book, index) => <div className="bk-home-slot" key={index}>
-          {book && <Link className="bk-home-cover" to={`/books/${book.id}`}>
-            <BookCover book={book} fallbackArt={coverArt[homeCoverIndex(book.title)]} /><span className="bk-room-progress">{bookPercent(book)}%</span>
-          </Link>}
-          {rowIndex === 0 && <button className={book ? "bk-home-replace" : "bk-home-add bk-book-rest"} type="button" onClick={() => onPick(index + 1)}
-            aria-label={`대표 책 ${index + 1}번 ${book ? "교체" : "추가"}`}>{book ? "↻" : <>
+      {featured.some(Boolean) && <button className="bk-chip bk-home-featured-edit" type="button" onClick={onPick}>대표 책 변경</button>}
+      <div className="bk-home-shelf-row">
+        {featured.map((book, index) => <div className="bk-home-slot" key={index}>
+          {book ? <Link className="bk-home-cover bk-book-rest" to={`/books/${book.id}`} aria-label={`${book.title}, ${bookPercent(book)}% 읽음`}>
+            <BookCover book={book} fallbackArt={coverArt[hashText(book.title) % coverArt.length]} /><span className="bk-room-progress">{bookPercent(book)}%</span>
+          </Link> : <button className="bk-home-add bk-home-empty-rest bk-book-rest" type="button" onClick={onPick}
+              aria-label={`대표 책 ${index + 1}번 추가`}>
               <span aria-hidden="true">+</span>
               <span className="bk-home-add-label">책 추가</span>
-            </>}</button>}
+            </button>}
         </div>)}
+      </div>
+      {spineRows.map((row, rowIndex) => <div className="bk-home-spine-row" key={rowIndex}>
+        {row.map((book) => {
+          const colorIndex = hashText(book.id) % spineFilters.length;
+          return <Link className="bk-home-spine" key={book.id} to={`/books/${book.id}`} title={book.title}
+            style={{
+              width: `${6 + 5 * Math.min(book.total_pages / 600, 1)}cqi`,
+              "--spine-filter": spineFilters[colorIndex],
+            } as CSSProperties}>
+            <span>{book.title}</span>
+          </Link>;
+        })}
       </div>)}
     </div>
     <div className="bk-home-furniture" aria-hidden="true">
@@ -137,31 +152,16 @@ function HomeRoom({ onPick }: { onPick: (slot: number) => void }) {
 }
 
 export function Cafe() {
-  const { data, save } = useBookku();
-  const { toast } = useFeedback();
-  const [slot, setSlot] = useState<number>();
-  const [busy, setBusy] = useState(false);
-  async function change(book?: Book) {
-    if (!slot || busy) return;
-    setBusy(true);
-    try { await save("featured", { slot, book: book?.id ?? null }); setSlot(undefined); }
-    catch (cause) { toast.error((cause as Error).message); }
-    finally { setBusy(false); }
-  }
+  const [choosing, setChoosing] = useState(false);
   return <div className="bk-home">
-    <div className="bk-home-greeting">
-      <Link aria-label="내 계정" to="/account"><img src={logo} alt="" /></Link>
-      <strong>오늘도 반가워!</strong>
-      <Coin value={data.coins} icon={homeIcons.coin} />
-    </div>
     <BookStats home />
     <div className="bk-home-scene">
-      <div className="bk-home-scene-frame"><HomeRoom onPick={setSlot} /></div>
+      <div className="bk-home-scene-frame"><HomeRoom onPick={() => setChoosing(true)} /></div>
     </div>
     <div className="bk-home-action">
       <Link className="bk-button bk-home-read" to="/record" state={{ fromCafe: true }}>오늘도 책 읽기</Link>
     </div>
-    {slot && <><ChooseBook title="대표 책 고르기" onClose={() => { if (!busy) setSlot(undefined); }} onPick={(book) => void change(book)} allowClear={() => void change()} /></>}
+    {choosing && <FeaturedBookPicker onClose={() => setChoosing(false)} />}
   </div>;
 }
 

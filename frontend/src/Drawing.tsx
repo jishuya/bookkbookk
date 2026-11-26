@@ -247,16 +247,16 @@ export function Drawing({ initial, onAttach }: { initial?: string; onAttach: (dr
       </div>
     </section>}
     <div className="bk-drawing-file-actions">
-      <button type="button" disabled={busy} onClick={() => { canvas.current?.getContext("2d")?.clearRect(0, 0, size, size); commit(); }}>
+      <button type="button" className="action-button action-danger" disabled={busy} onClick={() => { canvas.current?.getContext("2d")?.clearRect(0, 0, size, size); commit(); }}>
         <img className="bk-drawing-icon" src={trashIcon} alt="" /> 전체 지우기
       </button>
-      <button type="button" disabled={busy} onClick={() => fileInput.current?.click()}>
+      <button type="button" className="action-button" disabled={busy} onClick={() => fileInput.current?.click()}>
         <img className="bk-drawing-icon" src={pictureIcon} alt="" /> {importing ? "불러오는 중…" : "스케치 불러오기"}
       </button>
       <input ref={fileInput} type="file" accept="image/*" aria-label="스케치 파일" hidden onChange={importSketch} />
     </div>
     {error && <p role="alert">{error}</p>}
-    <button type="button" className="bk-drawing-attach" disabled={busy} onClick={() => onAttach(draft)}>
+    <button type="button" className="action-button action-primary" disabled={busy} onClick={() => onAttach(draft)}>
       그림 첨부하기
     </button>
   </div>;

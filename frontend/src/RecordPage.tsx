@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
-import { type Book, type Reading, imageUrl, preparePhoto, useBookku } from "./bookku-data";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { type Book, type Reading, type RecordSaveResult, coinLabels, imageUrl, preparePhoto, useBookku } from "./bookku-data";
 import { BookCover, MissingBook } from "./Books";
 import { Drawing } from "./Drawing";
+import { useFeedback } from "./feedback";
 import { Overlay } from "./Overlay";
 import bookIcon from "../../screen/icon/book2.png";
 import cameraIcon from "../../screen/icon/camera.png";
@@ -81,7 +82,9 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
   book: Book; record?: Reading; previous: number; lastAllowedPage: number; mode: string | null;
 }) {
   const { save } = useBookku();
+  const { toast } = useFeedback();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [id] = useState(() => record?.id ?? crypto.randomUUID());
   const photoInput = useRef<HTMLInputElement>(null);
   const [showDrawing, setShowDrawing] = useState(false);
@@ -89,6 +92,7 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
   const [showMoreQuestions, setShowMoreQuestions] = useState(false);
   const [page, setPage] = useState(record?.last_page?.toString() ?? "");
   const [text, setText] = useState(record?.text ?? "");
+  const [quote, setQuote] = useState(record?.quote ?? "");
   const [mood, setMood] = useState(record?.mood ?? "");
   const [photo, setPhoto] = useState<string | null>();
   const [drawing, setDrawing] = useState<string | null>();
@@ -105,8 +109,21 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
     setSaving(true);
     setError("");
     try {
-      await save("records", { id, book: book.id, edit: !!record, lastPage: page === "" ? null : Number(page), text, mood, photo, drawing });
-      navigate(record ? "/journal?day=" + record.day : "/books/" + book.id, { replace: true });
+      const result = await save<RecordSaveResult>("records", { id, book: book.id, edit: !!record, lastPage: page === "" ? null : Number(page), text, quote, mood, photo, drawing });
+      if (result?.rewards?.length) {
+        const totals = new Map<string, number>();
+        for (const reward of result.rewards) {
+          const label = coinLabels[reward.kind];
+          totals.set(label, (totals.get(label) ?? 0) + reward.coins);
+        }
+        const earned = [...totals.values()].reduce((sum, amount) => sum + amount, 0);
+        const details = [...totals].map(([label, amount]) => `${label} +${amount}`).join(" · ");
+        toast.success(`+${earned}코인 · ${details} · 보유 ${result.coins}코인`);
+      } else {
+        toast.success("독서 기록을 저장했어요.");
+      }
+      if (!record && state?.fromBookStory && window.history.state?.idx > 0) navigate(-1);
+      else navigate(record ? "/journal?day=" + record.day : "/books/" + book.id, { replace: true });
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -160,7 +177,7 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
     <section className="bk-card bk-review-note" aria-labelledby="review-note-title">
       <div className="bk-review-note-heading">
         <h2 id="review-note-title"><img className="bk-review-icon" src={noteIcon} alt="" /> 생각 노트</h2>
-        <button type="button" className="bk-review-prompts-toggle" aria-expanded={showMoreQuestions}
+        <button type="button" className="action-button action-text bk-review-prompts-toggle" aria-expanded={showMoreQuestions}
           aria-controls="review-prompts" onClick={() => setShowMoreQuestions(!showMoreQuestions)}>
           {showMoreQuestions ? "질문 접기" : "질문 보기"}
           <span aria-hidden="true">{showMoreQuestions ? "▴" : "▾"}</span>
@@ -172,21 +189,29 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
             <span aria-hidden="true">{["⭐", "🌱", "🪻"][index]} </span>{question}
           </li>)}
         </ul>
-        <button type="button" className="bk-review-prompts-refresh" onClick={() => setQuestions(pickThoughtQuestions(questions))}>
+        <button type="button" className="action-button action-text bk-review-prompts-refresh" onClick={() => setQuestions(pickThoughtQuestions(questions))}>
           <span aria-hidden="true">↻</span> 다른 질문 보기
         </button>
       </div>
       <div className="bk-review-paper">
-        <textarea aria-label="책을 읽고 어떤 느낌이 들었나요?" value={text} onChange={(event) => setText(event.target.value)}
+        <textarea autoFocus={mode === "reflection"} aria-label="책을 읽고 어떤 느낌이 들었나요?" value={text} onChange={(event) => setText(event.target.value)}
           maxLength={6000} rows={4} placeholder="오늘의 이야기를 남겨 봐요." />
         <span aria-hidden="true">🐻</span>
       </div>
+      <details className="bk-review-quote" open={Boolean(record?.quote)}>
+        <summary>글귀 남기기 <small>(선택)</small></summary>
+        <label htmlFor="review-quote">인상 깊은 글귀</label>
+        <div className="bk-review-paper">
+          <textarea id="review-quote" value={quote} onChange={(event) => setQuote(event.target.value)}
+            maxLength={6000} rows={3} placeholder="책에서 기억하고 싶은 문장을 적어 봐요." />
+        </div>
+      </details>
       <p className="bk-review-attachment-label"><img className="bk-review-icon" src={clipIcon} alt="" /> 사진이나 그림을 덧붙여도 좋아요 <small>(선택)</small></p>
       <div className="bk-review-actions">
-        <button type="button" disabled={uploading || saving} onClick={() => photoInput.current?.click()}>
+        <button type="button" className="action-button" disabled={uploading || saving} onClick={() => photoInput.current?.click()}>
           <img className="bk-review-icon" src={cameraIcon} alt="" /> <span>{uploading ? "사진 준비 중…" : "사진 첨부"}</span>
         </button>
-        <button type="button" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>
+        <button type="button" className="action-button" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>
           <img className="bk-review-icon" src={pencilIcon} alt="" /> <span>그림 그리기</span>
         </button>
       </div>
@@ -206,7 +231,7 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
           <button type="button" aria-label="그림 편집" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>✏️</button></div>}
       </div>}
     </section>
-    {showDrawing && <Overlay kind="sheet" title="그림 그리기" className="bk-drawing-sheet"
+    {showDrawing && <Overlay backButton kind="sheet" title="그림 그리기" className="bk-drawing-sheet"
       onClose={() => setShowDrawing(false)}>
       <div className="bk-card bk-selected-book bk-review-book">{bookSummary}</div>
       <Drawing initial={drawingSource ?? undefined} onAttach={(result) => {
@@ -224,7 +249,7 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
     </section>
     {error && <p className="bk-card" role="alert">{error}</p>}
     <footer className="bk-review-save">
-      <button type="submit" className="bk-review-save-button" disabled={saving || uploading}>
+      <button type="submit" className="bk-button bk-review-save-button" disabled={saving || uploading}>
         <img className="bk-review-icon" src={bookIcon} alt="" /> {saving ? "저장 중…" : "독서 일기 저장하기"}
       </button>
     </footer>

@@ -12,7 +12,7 @@ const Auth = createContext<{
   session: AbortSignal;
   refresh: () => void;
   applyUser: (user: User) => void;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, keepSignedIn: boolean) => Promise<void>;
   logout: () => Promise<void>;
 } | null>(null);
 
@@ -104,9 +104,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <Auth.Provider value={{
     state, features, session: session.current.signal, refresh: () => void refresh(),
     applyUser: (user) => setIdentity({ kind: "user", user }),
-    login: async (email, password) => {
+    login: async (email, password, keepSignedIn) => {
       activeRequest.current?.abort();
-      const { user } = await authWrite<{ user: User }>("/api/auth/login", { email, password });
+      const { user } = await authWrite<{ user: User }>("/api/auth/login", { email, password, keepSignedIn });
       activeRequest.current?.abort();
       setIdentity({ kind: "user", user });
       announce();

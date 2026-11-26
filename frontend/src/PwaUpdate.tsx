@@ -101,7 +101,7 @@ export function PwaUpdate() {
         <Button loading={busy} onClick={() => void apply()}>지금 업데이트</Button>
       </div>
     </section>}
-    {status && <p role="status">{status} {registration && <button className="control text-accent underline" onClick={() => {
+    {status && <p role="status">{status} {registration && <button type="button" className="action-button action-text" onClick={() => {
       void registration.update().then(() => {
         setStatus("");
         setWaiting(registration.waiting);

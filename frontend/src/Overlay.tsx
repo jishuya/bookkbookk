@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { trackOverlay } from "./overlay-history";
-import { Button } from "./ui";
+import { BackButton, Button } from "./ui";
 
 const stack: HTMLDialogElement[] = [];
 let previousOverflow = "";
@@ -19,6 +19,7 @@ export type OverlayProps = {
   backdrop?: boolean;
   closeButton?: boolean;
   closeIcon?: boolean;
+  backButton?: boolean;
   historyEntry?: boolean;
   onClose: () => void;
   children?: ReactNode;
@@ -28,7 +29,7 @@ export type OverlayProps = {
 export function Overlay({
   title, description, kind = "modal", size = "default", className, centerWithin = kind === "sheet" ? ".bk-shell" : undefined,
   illustration, titleAside, busy = false, escape = true, backdrop = true, closeButton = true,
-  closeIcon = kind !== "fullscreen", historyEntry = true, onClose, children, footer,
+  closeIcon = kind !== "fullscreen", backButton = false, historyEntry = true, onClose, children, footer,
 }: OverlayProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -125,13 +126,14 @@ export function Overlay({
         <header className="overlay-header flex items-start justify-between gap-3 px-5 pt-5">
           <div className="min-w-0">
             {illustration}
-            <h2 id={titleId} className="overlay-title text-xl font-semibold wrap-anywhere">
+            <h2 id={titleId} className="overlay-title wrap-anywhere">
               {small ? <span>{title}</span> : title}
             </h2>
             {titleAside}
             {description && <p id={descriptionId} className="overlay-description mt-2 whitespace-pre-wrap wrap-anywhere text-muted">{description}</p>}
           </div>
-          {closeButton && <Button variant="secondary" className={closeIcon ? "overlay-close-icon" : undefined}
+          {backButton && <BackButton disabled={busy} onClick={() => dismiss(true)} />}
+          {closeButton && !backButton && <Button variant="secondary" className={closeIcon ? "overlay-close-icon" : undefined}
             aria-label={closeIcon ? "닫기" : undefined} disabled={busy} onClick={() => dismiss(true)}>
             {closeIcon ? <span aria-hidden="true" /> : "닫기"}
           </Button>}

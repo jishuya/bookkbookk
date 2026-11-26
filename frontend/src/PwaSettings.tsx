@@ -30,12 +30,13 @@ if (import.meta.env.PROD) {
 
 export function PwaSettings() {
   const state = useSyncExternalStore(subscribe, snapshot);
-  if (!import.meta.env.PROD || state === "hidden") return null;
+  if (!import.meta.env.PROD) return <p>앱 설치는 빌드된 웹 앱에서 사용할 수 있어요.</p>;
+  if (state === "hidden") return <p>{installed ? "이 기기에 앱이 설치되어 있어요." : "설치 안내를 닫았어요. 브라우저 메뉴에서 앱을 설치할 수 있어요."}</p>;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
     || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
 
   return <section className="space-y-3 border-t border-line pt-4">
-    <h2 className="text-lg font-semibold">앱 설치</h2>
+    <h2>앱 설치</h2>
     {state === "prompt" ? <Button onClick={async () => {
       const event = installPrompt;
       if (!event) return;

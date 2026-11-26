@@ -68,9 +68,10 @@ export function sessionHash(request: Request, cookieName = defaultCookieName) {
   return token && /^[a-f0-9]{64}$/.test(token) ? tokenHash(token) : null;
 }
 
-export function sessionCookie(response: Response, config: AuthConfig, token: string) {
+function sessionCookie(response: Response, config: AuthConfig, token: string, persistent: boolean) {
   response.cookie(config.cookieName ?? defaultCookieName, token, {
-    httpOnly: true, secure: config.secure, sameSite: "lax", maxAge: sessionSeconds * 1000, path: "/",
+    httpOnly: true, secure: config.secure, sameSite: "lax", path: "/",
+    ...(persistent && { maxAge: sessionSeconds * 1000 }),
   });
 }
 
@@ -238,6 +239,11 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
   auth.post("/login", limit, async (request, response) => {
     const email = normalizeEmail(request.body?.email);
     const password: unknown = request.body?.password;
+    const keepSignedIn: unknown = request.body?.keepSignedIn;
+    if (keepSignedIn !== undefined && typeof keepSignedIn !== "boolean") {
+      throw new ApiError(400, "INVALID_INPUT", "로그인 유지하기 설정을 확인하세요.");
+    }
+    const persistent = keepSignedIn !== false;
     if (!email || email.length > 254 || !validPassword(password)) throw new ApiError(400, "INVALID_INPUT", "이메일과 비밀번호를 확인하세요.");
     const result = await pool.query<PasswordUser & { email_verified_at: Date | null }>(
       "SELECT id, email, display_name, role, password_hash, email_verified_at FROM users WHERE email = $1", [email],
@@ -258,7 +264,7 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
       await client.query("DELETE FROM push_subscriptions WHERE session_hash = $1 AND user_id <> $2", [previousHash, user.id]);
       await client.query("UPDATE push_subscriptions SET session_hash = $2 WHERE session_hash = $1 AND user_id = $3", [previousHash, session.hash, user.id]);
       await client.query("DELETE FROM sessions WHERE token_hash = $1", [previousHash]);
-      await client.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)", [session.hash, user.id, session.expiresAt]);
+      await client.query("INSERT INTO sessions (token_hash, user_id, expires_at, persistent) VALUES ($1, $2, $3, $4)", [session.hash, user.id, session.expiresAt, persistent]);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
@@ -266,7 +272,7 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
     } finally {
       client.release();
     }
-    sessionCookie(response, config, session.token);
+    sessionCookie(response, config, session.token, persistent);
     response.json({ user });
   });
 
@@ -301,16 +307,20 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
     const newHash = await hashPassword(replacement);
     const session = newSession();
     const client = await pool.connect();
+    let persistent: boolean;
     try {
       await client.query("BEGIN");
-      const update = await client.query(`UPDATE users SET password_hash = $1
-        WHERE id = $2 AND password_hash = $3 AND EXISTS
-        (SELECT 1 FROM sessions WHERE token_hash = $4 AND expires_at > now())`,
+      const update = await client.query<{ persistent: boolean }>(`UPDATE users SET password_hash = $1
+        FROM sessions s
+        WHERE users.id = $2 AND users.password_hash = $3 AND s.user_id = users.id
+          AND s.token_hash = $4 AND s.expires_at > now()
+        RETURNING s.persistent`,
         [newHash, userId, oldHash, sessionHash(request, config.cookieName)]);
       if (!update.rowCount) throw new ApiError(401, "AUTH_REQUIRED", "다시 로그인하세요.");
+      persistent = update.rows[0].persistent;
       await client.query("DELETE FROM push_subscriptions WHERE user_id = $1", [userId]);
       await client.query("DELETE FROM sessions WHERE user_id = $1", [userId]);
-      await client.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)", [session.hash, userId, session.expiresAt]);
+      await client.query("INSERT INTO sessions (token_hash, user_id, expires_at, persistent) VALUES ($1, $2, $3, $4)", [session.hash, userId, session.expiresAt, persistent]);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
@@ -318,7 +328,7 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
     } finally {
       client.release();
     }
-    sessionCookie(response, config, session.token);
+    sessionCookie(response, config, session.token, persistent);
     response.status(204).end();
   });
 

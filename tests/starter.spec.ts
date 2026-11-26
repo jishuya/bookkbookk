@@ -119,7 +119,11 @@ test("account routes, cookie, and logout in two tabs", async ({ page, context })
   const password = "temporary-browser-password";
   await page.goto("/account");
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("button", { name: "Google로 계속하기" })).toBeDisabled();
+  await page.getByRole("button", { name: "Google로 계속하기" }).click();
+  await expect(page.getByRole("dialog", { name: "소셜 로그인 안내" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "소셜 로그인 안내" })).toBeHidden();
+  await expect(page.getByRole("button", { name: /가입 없이 체험하기/ })).toBeDisabled();
   await page.getByRole("link", { name: "이메일로 로그인" }).click();
   const login = page.getByRole("dialog", { name: "이메일로 로그인" });
   await expect(login).toBeVisible();
@@ -160,11 +164,11 @@ test("account routes, cookie, and logout in two tabs", async ({ page, context })
   const second = await context.newPage();
   await second.goto("/account");
   await expect(second.getByText(email)).toBeVisible();
-  await page.getByLabel("표시 이름").fill("<strong>예제</strong>");
+  await page.getByLabel("표시 이름").fill("<b>예</b>");
   await page.getByRole("button", { name: "이름 저장" }).click();
   await expect(page.getByText("표시 이름을 저장했습니다.")).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("표시 이름")).toHaveValue("<strong>예제</strong>");
+  await expect(page.getByLabel("표시 이름")).toHaveValue("<b>예</b>");
   if (process.env.E2E_PRODUCTION === "1") {
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const authCache = await page.evaluate(async () => {

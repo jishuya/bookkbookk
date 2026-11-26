@@ -8,6 +8,7 @@ import { syncTheme } from "./ThemeSetting";
 import { FeedbackProvider } from "./feedback";
 import "./styles.css";
 import "./bookku.css";
+import "./account.css";
 
 const colorPreference = matchMedia("(prefers-color-scheme: dark)");
 colorPreference.addEventListener("change", () => syncTheme());

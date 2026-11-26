@@ -46,7 +46,7 @@
 }
 
 .bk-journal dt { color: var(--journal-muted); font-size: var(--text-sm); font-weight: 700; }
-.bk-journal dd { margin: 0; font-size: var(--text-base); font-weight: 900; overflow-wrap: anywhere; }
+.bk-journal dd { margin: 0; font-size: var(--text-base); font-weight: 700; overflow-wrap: anywhere; }
 .bk-journal-totals dt { color: inherit; word-break: keep-all; }
 .bk-journal-totals dd { max-width: 100%; }
 .bk-journal .bk-journal-totals strong { font-size: max(var(--text-base), 4.6cqi); }
@@ -71,7 +71,7 @@
   gap: clamp(.25rem, 2vw, .7rem);
   margin-bottom: .55rem;
 }
-.bk-journal-calendar header h2 { font-size: var(--text-lg); font-weight: 900; white-space: nowrap; }
+.bk-journal-calendar header h2 { font-size: var(--text-lg); font-weight: 700; white-space: nowrap; }
 .bk-journal-icon {
   display: inline-block;
   width: 1.1em;
@@ -83,8 +83,8 @@
 .bk-journal-calendar header button {
   display: grid;
   place-items: center;
-  width: 2.3rem;
-  height: 2.3rem;
+  width: var(--button-size);
+  height: var(--button-size);
   border-radius: 50%;
   color: var(--journal-red);
   background: #fce8e8;
@@ -104,7 +104,7 @@
   background: var(--journal-tile);
   color: var(--journal-muted);
   font-size: var(--text-sm);
-  font-weight: 750;
+  font-weight: 700;
 }
 .bk-journal-dates { padding-top: .4rem; row-gap: .12rem; }
 .bk-journal-dates button {
@@ -122,7 +122,7 @@
 .bk-journal-week > :first-child, .bk-journal-dates > :nth-child(7n + 1) { color: var(--journal-red); }
 .bk-journal-week > :last-child, .bk-journal-dates > :nth-child(7n) { color: #3e628d; }
 .bk-journal-dates button:disabled { opacity: .48; }
-.bk-journal-dates button[aria-current="date"] { font-weight: 900; color: var(--journal-red); }
+.bk-journal-dates button[aria-current="date"] { font-weight: 700; color: var(--journal-red); }
 .bk-journal-dates button[aria-pressed="true"] { border-color: #e36c62; background: #fff3ed; }
 .bk-journal-day-result { border-top: 1px solid #f1e6da; margin-top: 1rem; padding-top: .7rem; }
 .bk-journal-day-result p {
@@ -168,8 +168,8 @@
 .bk-shell .bk-journal-progress progress::-moz-progress-bar { background: #e57569; }
 
 .bk-journal-rewards header { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
-.bk-journal-rewards header > div > strong { font-size: var(--text-lg); font-weight: 900; }
-.bk-journal-rewards h2 { color: var(--journal-muted); font-size: var(--text-sm); font-weight: 700; }
+.bk-journal-rewards header > div > strong { font-size: var(--text-lg); font-weight: 700; }
+.bk-journal-rewards h2 { color: var(--journal-muted); }
 .bk-journal-gift { width: 2.4rem; border: 1px solid #f9dc88; }
 .bk-journal-rewards header > p {
   margin: 0 0 0 auto;
@@ -230,7 +230,6 @@
 .bk-journal-reward-icon { width: 2.2rem; height: 2.2rem; object-fit: contain; border-radius: .3rem; }
 .bk-journal-next > div { overflow-wrap: anywhere; }
 .bk-journal-next p { margin: 0; color: var(--journal-muted); font-size: var(--text-sm); font-weight: 700; }
-.bk-journal-next button { min-height: 2rem; padding: .22rem .45rem; border: 1px solid #ead295; border-radius: .55rem; background: #ffecc1; font-size: var(--text-sm); font-weight: 700; }
 .bk-journal-reward-note { margin: .65rem 0 0; color: var(--journal-muted); text-align: center; font-size: var(--text-sm); font-weight: 700; }
 .bk-journal-reward-preview { display: grid; justify-items: center; gap: .55rem; }
 .bk-journal-reward-preview p { margin: 0; }
@@ -243,3 +242,6 @@
 .bk-journal-entry-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
 .bk-journal-entry-heading .bk-chip { font-size: var(--text-sm); }
 .bk-journal-reward-preview + .bk-journal-reward-preview { margin-top: .8rem; }
+
+.bk-journal-day-icons { display: flex; justify-content: center; gap: .1rem; }
+.bk-journal-day-icons img { min-width: 0; max-width: 48%; }

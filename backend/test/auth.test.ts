@@ -39,12 +39,13 @@ test("isolated PostgreSQL authentication lifecycle", { skip: !process.env.TEST_D
     assert.equal(registered.user.email, identity);
     assert.equal((await post("/login", { email: identity, password: "wrong-password" })).status, 401);
 
-    const login = await post("/login", { email: identity, password });
+    const login = await post("/login", { email: identity, password, keepSignedIn: true });
     assert.equal(login.status, 200);
     const issued = login.headers.get("set-cookie");
     assert(issued);
     assert.match(issued, /HttpOnly/);
     assert.match(issued, /SameSite=Lax/);
+    assert.match(issued, /Max-Age=604800/);
     const cookie = issued.split(";")[0];
     const authenticated = await fetch(base + "/me", { headers: { Cookie: cookie } });
     assert.equal(authenticated.status, 200);
@@ -52,17 +53,24 @@ test("isolated PostgreSQL authentication lifecycle", { skip: !process.env.TEST_D
     assert.equal((await fetch(base + "/admin", { headers: { Cookie: cookie } })).status, 403);
     await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [registered.user.id]);
     assert.equal((await fetch(base + "/admin", { headers: { Cookie: cookie } })).status, 200);
-    const rotated = await post("/login", { email: identity, password }, cookie);
-    const nextCookie = rotated.headers.get("set-cookie")?.split(";")[0];
+    const rotated = await post("/login", { email: identity, password, keepSignedIn: false }, cookie);
+    const rotatedHeader = rotated.headers.get("set-cookie");
+    assert(rotatedHeader);
+    assert.doesNotMatch(rotatedHeader, /Max-Age=|Expires=/i);
+    const nextCookie = rotatedHeader.split(";")[0];
     assert(nextCookie && nextCookie !== cookie);
     assert.equal((await fetch(base + "/me", { headers: { Cookie: cookie } })).status, 401);
     const secondLogin = await post("/login", { email: identity, password });
+    assert.match(secondLogin.headers.get("set-cookie") ?? "", /Max-Age=604800/);
     const secondCookie = secondLogin.headers.get("set-cookie")?.split(";")[0];
     assert(secondCookie);
     const newPassword = "temporary-replacement-password";
     const update = await post("/password", { currentPassword: password, newPassword }, nextCookie);
     assert.equal(update.status, 204);
-    const renewedCookie = update.headers.get("set-cookie")?.split(";")[0];
+    const renewedHeader = update.headers.get("set-cookie");
+    assert(renewedHeader);
+    assert.doesNotMatch(renewedHeader, /Max-Age=|Expires=/i);
+    const renewedCookie = renewedHeader.split(";")[0];
     assert(renewedCookie && renewedCookie !== nextCookie);
     for (const invalid of [nextCookie, secondCookie]) {
       assert.equal((await fetch(base + "/me", { headers: { Cookie: invalid } })).status, 401);

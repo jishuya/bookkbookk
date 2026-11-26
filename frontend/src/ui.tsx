@@ -1,18 +1,18 @@
 import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type TextareaHTMLAttributes, type SelectHTMLAttributes, type ReactNode } from "react";
 
-const buttonColors = {
-  primary: "bg-accent text-on-accent",
-  secondary: "border border-line bg-surface text-ink",
-  danger: "border border-danger bg-surface text-danger",
-};
-
 export function Button({ variant = "primary", loading = false, children, disabled, className = "", type = "button", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: keyof typeof buttonColors;
+  variant?: "primary" | "secondary" | "danger" | "text";
   loading?: boolean;
 }) {
-  return <button {...props} type={type} disabled={disabled || loading} aria-busy={loading || undefined}
-    className={`control px-4 font-medium hover:opacity-85 ${buttonColors[variant]} ${className}`}>
+  return <button {...props} type={type} disabled={disabled || loading} aria-busy={loading || props["aria-busy"]}
+    className={`action-button action-${variant} ${className}`}>
     {loading ? "처리 중…" : children}
+  </button>;
+}
+
+export function BackButton({ onClick, disabled }: Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "disabled">) {
+  return <button type="button" className="bk-back-button" onClick={onClick} disabled={disabled}>
+    <span className="bk-back-arrow" aria-hidden="true" /> 뒤로
   </button>;
 }
 
@@ -56,7 +56,7 @@ export function Field({ label, hint, error, children }: FieldProps) {
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ");
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block font-medium">{label}</label>
+      <label htmlFor={id} className="block">{label}</label>
       {children({ id, "aria-describedby": describedBy || undefined, "aria-invalid": error ? true : undefined })}
       {hint && <p id={`${id}-hint`} className="text-sm text-muted">{hint}</p>}
       {error && <p id={`${id}-error`} className="text-sm text-danger">{error}</p>}
@@ -69,7 +69,7 @@ export function Card({ children }: { children: ReactNode }) {
 }
 
 export function Badge({ children }: { children: ReactNode }) {
-  return <span className="inline-block rounded-full bg-subtle px-3 py-1 text-sm font-medium">{children}</span>;
+  return <span className="inline-block rounded-full bg-subtle px-3 py-1 text-sm">{children}</span>;
 }
 
 export function Divider() {

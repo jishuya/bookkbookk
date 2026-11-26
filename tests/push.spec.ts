@@ -32,6 +32,10 @@ test("push permissions, registration recovery, test action, and unsubscribe", as
   await page.route("**/api/auth/me", (route) => route.fulfill({
     json: { user: { id: "local-test", email: "test@example.invalid", display_name: "Example", role: "admin" } },
   }));
+  await page.route("**/api/bookku", (route) => route.fulfill({ json: {
+    books: [], records: [], furniture: [], room: {}, coins: 0, earnedDays: 0,
+  } }));
+  await page.route("**/api/bookku/visit", (route) => route.fulfill({ status: 204 }));
   await page.route("**/api/push/**", (route) => {
     switch (new URL(route.request().url()).pathname) {
       case "/api/push/public-key": return route.fulfill({ json: { publicKey: "AA" } });
@@ -52,6 +56,7 @@ test("push permissions, registration recovery, test action, and unsubscribe", as
   });
 
   await page.goto("/settings");
+  await page.getByRole("button", { name: "알림", exact: true }).click();
   await expect(page.getByRole("button", { name: "알림 켜기" })).toBeVisible();
   expect(await page.evaluate(() => Notification.permission)).toBe("default");
   await page.getByRole("button", { name: "알림 켜기" }).click();

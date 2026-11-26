@@ -7,6 +7,8 @@ export type Book = {
   total_pages: number;
   current_page: number;
   cover_url?: string | null;
+  isbn?: string | null;
+  favorite?: boolean;
   cover_id: string | null;
   featured_slot: number | null;
   created_at: string;
@@ -19,6 +21,7 @@ export type Reading = {
   last_page: number | null;
   pages_read: number;
   text: string;
+  quote?: string;
   mood: string;
   drawing_id: string | null;
   photo_id: string | null;
@@ -44,6 +47,23 @@ export type Furniture = {
   owned: boolean;
 };
 
+export const coinLabels = { attendance: "오늘 첫 독서", pages: "읽은 쪽수", reflection: "오늘 첫 감상", completion: "첫 완독" };
+export type CoinReward = { kind: keyof typeof coinLabels; coins: number };
+export type RecordSaveResult = { rewards: CoinReward[]; coins: number };
+
+export function hasReflection(record: Reading) {
+  return Boolean(record.text || record.quote || record.drawing_id || record.photo_id);
+}
+
+export const growthStages = [
+  { name: "문을 연 북카페", read: 0, reflect: 0 },
+  { name: "새싹 북카페", read: 3, reflect: 1 },
+  { name: "잎이 자란 북카페", read: 7, reflect: 3 },
+  { name: "꽃이 핀 북카페", read: 15, reflect: 6 },
+  { name: "정원이 된 북카페", read: 30, reflect: 12 },
+  { name: "이야기가 쌓인 북카페", read: 60, reflect: 24 },
+];
+
 export type BookkuData = {
   books: Book[];
   records: Reading[];
@@ -54,11 +74,13 @@ export type BookkuData = {
   coins: number;
   earnedDays: number;
   attendanceDays?: string[];
+  growth?: { stage: number; reflectionDays: number };
+  coinHistory?: (CoinReward & { day: string })[];
 };
 
 export const BookkuContext = createContext<{
   data: BookkuData;
-  save: (endpoint: string, body: object) => Promise<void>;
+  save: <T = void>(endpoint: string, body: object) => Promise<T | undefined>;
 } | null>(null);
 
 export function useBookku() {

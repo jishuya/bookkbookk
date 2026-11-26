@@ -28,6 +28,8 @@
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
+  --text-dialog-title: 1.25rem;
+  --text-page-title: 1.5rem;
   --spacing: 0.25rem;
   --radius-control: 0.625rem;
   --radius-panel: 1.25rem;
@@ -47,7 +49,15 @@
   --danger: #b91c1c;
   --layer-navigation: 10;
   --layer-notification: 30;
-  --action-button-shadow: 0 2px 3px #936137a6;
+  --button-size: 2.75rem;
+  --button-primary-size: 3rem;
+  --button-primary: #a94030;
+  --button-paper: #fff5e6;
+  --button-ink: #593219;
+  --button-line: #d8a67c;
+  --button-selected: #ffdfce;
+  --button-selected-line: #b96449;
+  --button-focus: #a44e32;
 }
 
 :root[data-theme="dark"] {
@@ -64,7 +74,9 @@
 }
 
 @layer base {
-  body { @apply bg-canvas font-sans font-bold text-base text-ink; }
+  body { @apply bg-canvas font-sans font-bold text-base text-ink; line-height: 1.5; }
+  h1 { font-size: var(--text-page-title); line-height: 1.2; }
+  h2, h3 { font-size: var(--text-lg); line-height: 1.3; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   button:enabled { cursor: pointer; }
   button:disabled { opacity: 0.55; }
@@ -74,6 +86,86 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+/* Outline also frames borderless fields and fields with illustrated borders. */
+:root :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select):focus {
+  outline: 1px solid #a33b53;
+  outline-offset: -1px;
+  box-shadow: 0 0 0 3px #a33b5326;
+}
+
+@media (forced-colors: active) {
+  :root :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select):focus {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+}
+
+/* Shared action styles also support links that navigate to the next step. */
+:where(.action-button, .bk-button, .bk-chip, .bk-round, .bk-back-button, .bk-tabs button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-height: var(--button-size);
+  padding: .375rem .75rem;
+  border: 1px solid var(--button-line);
+  border-radius: var(--radius-control);
+  background: var(--button-paper);
+  color: var(--button-ink);
+  font-size: var(--text-base);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+}
+
+:where(.action-primary, .bk-button) {
+  font-size: var(--text-lg);
+  min-height: var(--button-primary-size);
+  padding-inline: 1rem;
+  border-color: var(--button-primary);
+  background: linear-gradient(#b44d3b, var(--button-primary) 65%, #983829);
+  box-shadow: inset 0 1px 0 #fff3d944, 0 2px 0 #793024, 0 4px 8px #79302438;
+  color: #fffaf4;
+}
+
+:where(.action-primary, .bk-button):where(:enabled, a):active {
+  box-shadow: inset 0 1px 2px #79302455, 0 1px 2px #79302440;
+}
+
+:where(.action-primary, .bk-button):disabled {
+  box-shadow: none;
+}
+
+:where(.action-danger) {
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+:where(.action-text) {
+  border-color: transparent;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+:where(.bk-chip, .bk-tabs button) { border-radius: 999px; font-size: var(--text-sm); }
+:where(.bk-round) { min-width: var(--button-size); padding: 0; border-radius: 50%; font-size: 1.35rem; }
+:where(.action-button, .bk-chip, .bk-tabs button)[aria-pressed="true"] {
+  border-color: var(--button-selected-line);
+  background: var(--button-selected);
+  color: var(--button-ink);
+}
+:where(.action-button, .bk-button, .bk-chip, .bk-round, .bk-back-button, .bk-tabs button):focus-visible {
+  outline: 2px solid var(--button-focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  :where(.action-button, .bk-button, .bk-chip, .bk-round, .bk-back-button, .bk-tabs button):is(:enabled, a):hover {
+    filter: brightness(.95);
   }
 }
 
@@ -159,8 +251,8 @@ body:has(.bk-nav) .toast-stack {
 }
 
 .feedback-toast-close {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: var(--button-size);
+  height: var(--button-size);
   border-radius: 50%;
   color: var(--muted);
   font: 1.35rem/1 system-ui, sans-serif;
@@ -205,10 +297,12 @@ body:has(.bk-nav) .toast-stack {
   align-items: center;
 }
 
+.overlay-title {
+  font-size: var(--text-dialog-title);
+  font-weight: 700;
+}
 .overlay--modal .overlay-title {
   color: #735036;
-  font-size: var(--text-lg);
-  font-weight: 800;
 }
 
 .overlay--modal .overlay-description {
@@ -216,19 +310,41 @@ body:has(.bk-nav) .toast-stack {
   font-size: var(--text-sm);
 }
 
+.bk-back-button {
+  flex: none;
+  padding-inline: .65rem;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.bk-back-arrow {
+  display: block;
+  flex: none;
+  width: .55rem;
+  height: .55rem;
+  border-bottom: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+  transform: translateX(.1rem) rotate(45deg);
+}
+.overlay-header > .bk-back-button { order: -1; }
+.overlay--large .overlay-header > .bk-back-button,
+.overlay--small .overlay-header > .bk-back-button {
+  position: absolute;
+  inset-block-start: -1.65rem;
+  inset-inline-start: .75rem;
+}
+
 .overlay-close-icon {
   display: grid;
   flex: none;
   place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  min-height: 2.75rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  min-height: 1.8rem;
   padding: 0;
-  border: 1px solid #e7b993;
+  border: 1px solid #eadbcc;
   border-radius: 50%;
-  background: #fff5e6;
+  background: #f5ece2;
   color: #735036;
-  box-shadow: 0 2px #dba77c45;
 }
 
 .overlay-close-icon:hover:not(:disabled) {
@@ -242,8 +358,8 @@ body:has(.bk-nav) .toast-stack {
 
 .overlay-close-icon span {
   position: relative;
-  width: .8rem;
-  height: .8rem;
+  width: .65rem;
+  height: .65rem;
 }
 
 .overlay-close-icon span::before,
@@ -266,39 +382,7 @@ body:has(.bk-nav) .toast-stack {
   padding-top: 0;
 }
 
-.overlay .overlay-footer > button,
-.overlay .bk-login-form button[type="submit"] {
-  min-width: 0;
-  min-height: 3rem;
-  padding: .5rem .75rem;
-  font-size: var(--text-base);
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-  box-shadow: var(--action-button-shadow);
-}
-
-.overlay .overlay-footer > button { flex: 1 1 0; }
-
-.overlay .overlay-footer > button:not(.feedback-modal-cancel),
-.overlay .bk-login-form button[type="submit"] {
-  border: 1px solid #d58b62;
-  border-radius: .9rem;
-  background: linear-gradient(#ffdfc6, #ffc39e);
-  box-shadow: inset 0 1px #fff5e8, 0 2px 0 #b97450;
-  color: #64341f;
-  font-weight: 800;
-}
-
-.overlay .overlay-footer > button:not(.feedback-modal-cancel):hover:enabled,
-.overlay .bk-login-form button[type="submit"]:hover:enabled {
-  background: linear-gradient(#ffe8d5, #ffcaab);
-}
-
-.overlay .overlay-footer > button:not(.feedback-modal-cancel):active:enabled,
-.overlay .bk-login-form button[type="submit"]:active:enabled {
-  transform: translateY(1px);
-  box-shadow: inset 0 1px #fff5e8, 0 1px 0 #b97450;
-}
+.overlay .overlay-footer > button { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 
 .overlay--small {
   width: min(calc(100% - .75rem), 35.75rem);
@@ -325,7 +409,6 @@ body:has(.bk-nav) .toast-stack {
   gap: .5rem;
   padding-inline-end: 2.75rem;
   color: #623418;
-  font-size: clamp(1.15rem, 4.7vw, 2rem);
   line-height: 1.25;
 }
 
@@ -401,7 +484,6 @@ body:has(.bk-nav) .toast-stack {
   padding: .75rem 1.2rem .35rem;
   border-image: url("./assets/bookku/large-modal-title.webp") 78 145 67 145 fill / 1.45rem 2.6rem 1.15rem stretch;
   color: #55301c;
-  font-size: clamp(1.15rem, 4.5vw, 1.45rem);
 }
 
 .overlay--large .overlay-subtitle {
@@ -469,20 +551,8 @@ body:has(.bk-nav) .toast-stack {
 }
 .overlay--sheet .overlay-title {
   color: #593219;
-  font-size: 1.375rem;
-  font-weight: 900;
-  -webkit-text-stroke: .03em currentColor;
   line-height: 1.3;
 }
-.overlay--sheet .overlay-close-icon {
-  width: 1.8rem;
-  height: 1.8rem;
-  min-height: 1.8rem;
-  border-color: #eadbcc;
-  background: #f5ece2;
-  box-shadow: none;
-}
-.overlay--sheet .overlay-close-icon span { width: .65rem; height: .65rem; }
 .overlay--sheet .overlay-footer {
   display: grid;
   justify-content: stretch;
@@ -530,20 +600,11 @@ body:has(.bk-nav) .toast-stack {
   inset: .75rem .75rem auto auto;
 }
 
+.feedback-modal .overlay-footer > button { min-height: var(--button-primary-size); }
+
 .feedback-modal footer {
   flex-wrap: nowrap;
   justify-content: center;
   border-top: 0;
   padding: .9rem 1.25rem 1rem;
-}
-
-.feedback-modal footer button {
-  border-radius: 999px;
-  font-weight: 800;
-}
-
-.feedback-modal .feedback-modal-cancel {
-  border-color: #efc79c;
-  background: #ffecd8;
-  color: #735036;
 }

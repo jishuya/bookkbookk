@@ -28,7 +28,7 @@ export function ApiExample() {
   }
 
   return <Card>
-    <h2 className="text-xl font-semibold">API 화면 상태</h2>
+    <h2>API 화면 상태</h2>
     <div className="flex flex-wrap gap-2">
       <Button onClick={() => void load("normal")}>정상</Button>
       <Button onClick={() => void load("delay")}>지연</Button>

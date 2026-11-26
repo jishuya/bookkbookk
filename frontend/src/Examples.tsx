@@ -60,7 +60,7 @@ export default function Examples() {
     <div className="space-y-6">
       <ApiExample />
       <Card>
-        <h2 className="text-xl font-semibold">오버레이</h2>
+        <h2>오버레이</h2>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setOverlay("modal")}>입력 모달</Button>
           <Button onClick={() => setOverlay("sheet")}>바텀시트</Button>
@@ -84,7 +84,7 @@ export default function Examples() {
         </Overlay>
       )}
       <Card>
-        <h2 className="text-xl font-semibold">알림</h2>
+        <h2>알림</h2>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => toast.success("저장했어요.")}>성공</Button>
           <Button onClick={() => toast.error("처리 중 오류가 발생했어요.")}>오류</Button>
@@ -95,7 +95,7 @@ export default function Examples() {
           }, promptScope.current.signal)}>알림창</Button>
           <Button variant="danger" onClick={async () => {
             const { signal } = promptScope.current;
-            const accepted = await askConfirm({ title: "삭제할까요?", confirmText: "삭제" }, signal);
+            const accepted = await askConfirm({ title: "삭제할까요?", confirmText: "삭제", danger: true }, signal);
             if (signal.aborted) return;
             if (accepted) toast.success("삭제를 선택했어요.");
             else toast.info("삭제를 취소했어요.");
@@ -106,16 +106,16 @@ export default function Examples() {
         </div>
       </Card>
       <Card>
-        <h2 className="text-xl font-semibold">버튼</h2>
+        <h2>버튼</h2>
         <div className="flex flex-wrap gap-2">
           <Button>기본</Button><Button variant="secondary">보조</Button>
-          <Button variant="danger">위험</Button><Button disabled>비활성</Button><Button loading>로딩</Button>
+          <Button variant="danger">위험</Button><Button variant="text">텍스트</Button><Button disabled>비활성</Button><Button loading>로딩</Button>
         </div>
         <Divider />
         <Badge>개발 예제</Badge>
       </Card>
       <Card>
-        <h2 className="text-xl font-semibold">입력 폼</h2>
+        <h2>입력 폼</h2>
         <form noValidate onSubmit={submit} className="space-y-4">
           <Field label="이메일" error={errors.email}>
             {(attributes) => <Input {...attributes} name="email" type="email" autoComplete="email" required />}

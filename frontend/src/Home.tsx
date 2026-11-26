@@ -45,7 +45,7 @@ export function Home() {
             <p className="mt-1 font-semibold" role="status">{messages[status]}</p>
           </div>
           <button
-            className="control bg-accent px-4 text-sm font-medium text-on-accent hover:opacity-90"
+            className="action-button action-primary"
             type="button"
             disabled={status === "loading"}
             onClick={() => {

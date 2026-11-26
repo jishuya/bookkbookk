@@ -14,7 +14,7 @@ test("registers a selected library edition with its cover", async ({ page }) => 
   await page.route("**/api/bookku/books/search?*", (route) => {
     expect(new URL(route.request().url()).searchParams.get("q")).toBe("어린 왕자");
     return route.fulfill({ json: {
-      books: [{ title: "어린 왕자", author: "생텍쥐페리", publisher: "예시 출판사", edition: "개정판", pages: 128, coverUrl }],
+      books: [{ title: "어린 왕자", author: "생텍쥐페리", publisher: "예시 출판사", edition: "개정판", pages: 128, isbn: "9781234567897", coverUrl }],
       hasMore: false,
     } });
   });
@@ -24,7 +24,7 @@ test("registers a selected library edition with its cover", async ({ page }) => 
   }));
   await page.route("**/api/bookku/books", (route) => {
     const book = route.request().postDataJSON();
-    expect(book).toMatchObject({ title: "어린 왕자", author: "생텍쥐페리", pages: 128, coverUrl });
+    expect(book).toMatchObject({ title: "어린 왕자", author: "생텍쥐페리", pages: 128, isbn: "9781234567897", coverUrl });
     books.push({ id: book.id, title: book.title, author: book.author, total_pages: book.pages, current_page: 0, cover_id: null, cover_url: book.coverUrl });
     return route.fulfill({ json: {} });
   });

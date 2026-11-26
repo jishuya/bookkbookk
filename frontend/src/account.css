@@ -1,0 +1,237 @@
+.bk-shell[data-route="account"] {
+  --account-paper: #f8f2ea;
+  --account-border: #eedfce;
+  --account-ink: #38271e;
+  --account-muted: #795f4f;
+  --account-accent: #a63828;
+  --account-gutter: clamp(1rem, 5cqi, 1.5rem);
+  background: var(--account-paper);
+  color: var(--account-ink);
+}
+
+.bk-shell[data-route="account"] > .bk-page-heading {
+  min-height: 0;
+  padding: 0 0 .65rem;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: .65rem 0;
+}
+
+.bk-shell[data-route="account"] > .bk-page-heading::before { content: none; }
+
+.bk-account-awning {
+  grid-area: 1 / 1 / 2 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: calc(2.25rem + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) var(--account-gutter) 0;
+  border-bottom: 1px solid #f0dac4;
+  background: repeating-linear-gradient(135deg, #fae5d2 0 10px, #fff2e7 10px 20px);
+  color: #745447;
+  letter-spacing: .25em;
+  font-size: .43rem;
+}
+
+.bk-account-awning img,
+.bk-shell[data-route="account"] h1 img { width: 1.15rem; height: 1.15rem; object-fit: contain; }
+
+.bk-shell[data-route="account"] > .bk-page-heading h1 {
+  grid-area: 2 / 2;
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  width: auto;
+  min-height: 2.2rem;
+  padding: .35rem .85rem;
+  border: 1px solid #edd7c0;
+  border-radius: 100vw;
+  background: #f8ede0;
+  color: var(--account-ink);
+  font-size: var(--text-page-title);
+  letter-spacing: -.025em;
+  text-shadow: none;
+}
+
+.bk-shell[data-route="account"] .bk-page-heading > :is(.bk-back-button, .bk-account-settings) {
+  position: static;
+  display: grid;
+  place-items: center;
+  width: var(--button-size);
+  min-width: var(--button-size);
+  height: var(--button-size);
+  min-height: var(--button-size);
+  padding: 0;
+  border: 1px solid var(--account-border);
+  border-radius: 50%;
+  background: #fffdfa;
+  box-shadow: none;
+  color: var(--account-muted);
+}
+
+.bk-shell[data-route="account"] .bk-page-heading > .bk-back-button {
+  grid-area: 2 / 1;
+  display: flex;
+  gap: 0;
+  justify-self: start;
+  margin-inline-start: var(--account-gutter);
+  font-size: 0;
+}
+
+.bk-shell[data-route="account"] .bk-page-heading > .bk-account-settings {
+  grid-area: 2 / 3;
+  justify-self: end;
+  margin-inline-end: var(--account-gutter);
+}
+
+.bk-account-settings svg { width: 1.1rem; height: 1.1rem; }
+
+.bk-shell[data-route="account"] > .bk-content {
+  padding: 0 var(--account-gutter) max(1.5rem, env(safe-area-inset-bottom));
+}
+
+.bk-account { display: grid; gap: .875rem; min-width: 0; }
+
+.bk-account-card {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--account-border);
+  border-radius: 1.3rem;
+  background: #fffefd;
+  box-shadow: 0 .24rem .7rem #77533412;
+}
+
+.bk-account-profile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  background: linear-gradient(120deg, #fffefd 58%, #fff5e9);
+}
+
+.bk-account-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.1rem;
+  aspect-ratio: 1;
+  border-radius: .85rem;
+  background: #ffebda;
+  box-shadow: inset 0 0 0 1px #ead0be, inset 0 1px 4px #86564330;
+}
+.bk-account-avatar img { width: 62%; height: 62%; object-fit: contain; }
+.bk-account-avatar::after {
+  content: "";
+  position: absolute;
+  right: -.22rem;
+  bottom: -.22rem;
+  width: .85rem;
+  height: .85rem;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #13af82;
+}
+.bk-account-identity h2 { overflow-wrap: anywhere; }
+.bk-account-identity small {
+  display: inline-block;
+  padding: .05rem .32rem;
+  border: 1px solid #f1d9c8;
+  border-radius: 100vw;
+  background: #fff0e3;
+  color: var(--account-accent);
+  font-size: var(--text-sm);
+  vertical-align: middle;
+}
+.bk-account-identity p { color: var(--account-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.bk-account-status {
+  padding: .22rem .38rem;
+  border: 1px solid #cde9d9;
+  border-radius: .45rem;
+  background: #f1f8eb;
+  color: #2c745a;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.bk-account-name { position: relative; }
+.bk-account-name label { font-size: var(--text-base); }
+.bk-account-name-limit {
+  position: absolute;
+  top: 1.05rem;
+  right: 1rem;
+  color: var(--account-muted);
+  font-size: var(--text-sm);
+}
+.bk-account-name input { font-weight: 700; }
+.bk-account-name input + p, .bk-account-password-hint {
+  color: var(--account-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.bk-account-name input + p::before { content: "✧ "; color: var(--account-accent); }
+.bk-account-name > button { margin-top: .65rem; }
+
+.bk-account input {
+  min-height: 2.6rem;
+  border: 1px solid #8c8790;
+  border-radius: .9rem;
+  background: #fff;
+  color: var(--account-ink);
+  font-size: 1rem;
+}
+.bk-account input[aria-invalid="true"] { border-color: var(--account-accent); }
+.bk-account input::placeholder { color: #786d67; font-size: var(--text-base); }
+
+.bk-account-password h2 {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin-bottom: .8rem;
+  padding-bottom: .65rem;
+  border-bottom: 1px solid #f2e8d9;
+}
+.bk-account-password h2 span {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: .5rem;
+  background: #fff0e1;
+  color: var(--account-accent);
+}
+.bk-account-password-fields { display: grid; gap: .55rem; }
+.bk-account-password-fields label { font-size: var(--text-base); font-weight: 700; }
+.bk-account-password-field { position: relative; }
+.bk-account-password-field input { padding-inline-end: 2.7rem; }
+.bk-account-password-field button {
+  position: absolute;
+  inset: 0 .15rem 0 auto;
+  display: grid;
+  place-items: center;
+  width: var(--button-size);
+  border-radius: .8rem;
+  color: var(--account-muted);
+}
+.bk-account-password-field svg { width: .95rem; height: .95rem; }
+
+.bk-account .bk-account-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  width: 100%;
+  margin-block: 1rem .4rem;
+}
+.bk-account-submit svg { width: 1rem; height: 1rem; }
+.bk-account-password-hint { text-align: center; }
+
+.bk-account-logout {
+  justify-self: start;
+  min-width: 9.2rem;
+  margin-top: .4rem;
+}
+.bk-account-withdraw {
+  justify-self: center;
+  font-size: var(--text-sm);
+}

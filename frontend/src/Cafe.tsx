@@ -12,6 +12,7 @@ import star from "./assets/bookku/decorate/star.webp";
 import rightLeaf from "./assets/bookku/decorate/title-leaf-right.webp";
 import pinkShelf from "./assets/bookku/shelf-pink.webp";
 import coinIcon from "./assets/bookku/home-icon-coin.webp";
+import booksIcon from "./assets/bookku/nav-books.webp";
 import shopIcon from "./assets/bookku/nav-shop.webp";
 import meadowCover from "./assets/bookku/home-cover-meadow.webp";
 import forestCover from "./assets/bookku/home-cover-forest.webp";
@@ -95,10 +96,12 @@ function RoomTrim({ room, hidden, showDefaults = false }: {
     if (hidden?.includes(category)) return null;
     const selectedArt = catalogImage(room[category]);
     const src = selectedArt ?? (showDefaults ? defaultRoomTrim[category] : undefined);
+    const isBasic = room[category] === categorySamples[category];
     return src && <img key={category}
       data-furniture={showDefaults ? room[category] ?? categorySamples[category] : undefined}
       data-room-selectable={showDefaults || undefined}
-      className={`bk-room-trim bk-room-trim-${category}${selectedArt ? "" : " bk-room-trim--default"}`} src={src} alt="" />;
+      className={`bk-room-trim bk-room-trim-${category}${selectedArt ? "" : " bk-room-trim--default"}${isBasic ? " bk-room-trim--basic" : ""}`}
+      src={src} alt="" />;
   })}</>;
 }
 const coverArt = [meadowCover, forestCover, spaceCover, dinosaurCover, oceanCover, moonCover];
@@ -109,7 +112,7 @@ const spineFilters = spineHues.map((hue) => hue === null
 const spinesPerRow = 6;
 
 export function Coin({ value }: { value: number }) {
-  return <span className="bk-coin">🪙 <strong>{value.toLocaleString("ko-KR")}</strong></span>;
+  return <span className="bk-coin"><img src={coinIcon} alt="보유 코인" /><strong>{value.toLocaleString("ko-KR")}</strong></span>;
 }
 
 export function CafeRoom({ draftRoom, hidden, interactive = true, showBooks = true }: {
@@ -154,12 +157,12 @@ export function CafeRoom({ draftRoom, hidden, interactive = true, showBooks = tr
     {!hiddenCategories.includes("shelf") && <div className="bk-room-shelf" data-furniture={roomItem("shelf")} data-room-selectable
       style={shelfImage ? { "--shelf-image": `url("${shelfImage}")` } as CSSProperties : undefined}>
       <div className="bk-room-featured">{featured.map((book, index) => <div key={index}>
-        {book && (interactive ? <Link className="bk-room-cover" to={`/books/${book.id}`}><BookCover book={book} /><span className="bk-room-progress">{bookPercent(book)}%</span></Link> : <div className="bk-room-cover"><BookCover book={book} /></div>)}
+        {book && (interactive ? <Link className="bk-room-cover" to={`/books/${book.id}`} state={{ bookStoryFrom: "/" }}><BookCover book={book} /><span className="bk-room-progress">{bookPercent(book)}%</span></Link> : <div className="bk-room-cover"><BookCover book={book} /></div>)}
       </div>)}</div>
       <div className="bk-spines">{complete.slice(current * 10, (current + 1) * 10).map((book, index) => {
         const spineStyle = { "--spine": ["#8da66b", "#d98174", "#77a7bb", "#e2ac57", "#b28bb7"][index % 5] } as CSSProperties;
         return interactive
-          ? <Link style={spineStyle} to={`/books/${book.id}`} key={book.id} title={book.title}>{book.title}</Link>
+          ? <Link style={spineStyle} to={`/books/${book.id}`} state={{ bookStoryFrom: "/" }} key={book.id} title={book.title}>{book.title}</Link>
           : <span style={spineStyle} key={book.id} title={book.title}>{book.title}</span>;
       })}</div>
     </div>}
@@ -181,12 +184,12 @@ function hashText(text: string) {
   return hash >>> 0;
 }
 
-function HomeRoom({ onPick }: { onPick: () => void }) {
+function HomeRoom({ onPick }: { onPick: (slot: number) => void }) {
   const { data } = useBookku();
   const hidden = data.roomHidden ?? [];
   const [page, setPage] = useState(0);
   const swipe = useRef<{ x: number; y: number } | null>(null);
-  const booksById = new Map(data.books.filter((book) => !book.featured_slot).map((book) => [book.id, book]));
+  const booksById = new Map(data.books.filter((book) => !book.featured_slot && book.current_page >= book.total_pages).map((book) => [book.id, book]));
   const recentIds = new Set([...data.records.map((record) => record.book_id), ...booksById.keys()]);
   const books = Array.from(recentIds).flatMap((id) => {
     const book = booksById.get(id);
@@ -226,10 +229,10 @@ function HomeRoom({ onPick }: { onPick: () => void }) {
     {!hidden.includes("shelf") && <div className="bk-home-shelf">
       <div className="bk-home-shelf-row">
         {featured.map((book, index) => <div className="bk-home-slot" key={index}>
-          {book ? <Link className="bk-home-cover bk-book-rest" to={`/books/${book.id}`} aria-label={`${book.title}, ${bookPercent(book)}% 읽음`}>
+          {book ? <Link className="bk-home-cover bk-book-rest" to={`/books/${book.id}`} state={{ bookStoryFrom: "/" }} aria-label={`${book.title}, ${bookPercent(book)}% 읽음`}>
             <BookCover book={book} fallbackArt={coverArt[hashText(book.title) % coverArt.length]} />
             <span className="bk-room-progress" aria-hidden="true">{bookPercent(book)}%</span>
-          </Link> : <button className="bk-home-add bk-home-empty-rest bk-book-rest" type="button" onClick={onPick}
+          </Link> : <button className="bk-home-add bk-home-empty-rest bk-book-rest" type="button" onClick={() => onPick(featuredSlots[index])}
               aria-label={`대표 책 ${index + 1}번 추가`}>
               <span aria-hidden="true">+</span>
               <span className="bk-home-add-label">책 추가</span>
@@ -239,7 +242,7 @@ function HomeRoom({ onPick }: { onPick: () => void }) {
       {spineRows.map((row, rowIndex) => <div className="bk-home-spine-row" key={rowIndex}>
         {row.map((book) => {
           const colorIndex = hashText(book.id) % spineFilters.length;
-          return <Link className="bk-home-spine" key={book.id} to={`/books/${book.id}`} title={book.title}
+          return <Link className="bk-home-spine" key={book.id} to={`/books/${book.id}`} state={{ bookStoryFrom: "/" }} title={book.title}
             style={{
               width: `${6 + 5 * Math.min(book.total_pages / 600, 1)}cqi`,
               "--spine-filter": spineFilters[colorIndex],
@@ -269,7 +272,7 @@ function HomeRoom({ onPick }: { onPick: () => void }) {
 export function Cafe() {
   const { data } = useBookku();
   const hidden = data.roomHidden ?? [];
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState<number | null>(null);
   return <div className="bk-home" style={roomArt(data.room, data.roomPositions)}
     data-hide-awning={hidden.includes("awning") || undefined} data-hide-signboard={hidden.includes("signboard") || undefined}
     data-hide-floor={hidden.includes("floor") || undefined}>
@@ -277,16 +280,17 @@ export function Cafe() {
       <BookStats home />
     </div>
     <div className="bk-home-scene">
-      <div className="bk-home-scene-frame">
-        {data.books.some((book) => book.featured_slot) &&
-          <button className="bk-chip bk-home-featured-edit" type="button" onClick={() => setChoosing(true)}>대표 책 변경</button>}
-        <HomeRoom onPick={() => setChoosing(true)} />
-      </div>
+      {data.books.some((book) => book.featured_slot) &&
+        <button className="bk-chip bk-home-featured-edit" type="button" onClick={() => setChoosing(0)}>
+          <img src={booksIcon} alt="" />
+          대표 책 변경
+        </button>}
+      <div className="bk-home-scene-frame"><HomeRoom onPick={setChoosing} /></div>
     </div>
     <div className="bk-home-action">
       {!hidden.includes("button") && <Link className="bk-button bk-home-read" to="/record" state={{ fromCafe: true }}>오늘도 책 읽기</Link>}
     </div>
-    {choosing && <FeaturedBookPicker onClose={() => setChoosing(false)} />}
+    {choosing !== null && <FeaturedBookPicker initialSlot={choosing || undefined} onClose={() => setChoosing(null)} />}
   </div>;
 }
 
@@ -311,7 +315,8 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
   const [selected, setSelected] = useState<Furniture | undefined>(initialItem);
   const [busy, setBusy] = useState(false);
   const sceneRef = useRef<HTMLDivElement>(null);
-  const [controlAnchor, setControlAnchor] = useState<{ id: string; x: number; y: number }>();
+  const [controlAnchor, setControlAnchor] = useState<{ id: string; x: number; top: number; bottom: number }>();
+  const resizeDrag = useRef<{ pointer: number; x: number; y: number; scale: number; width: number; height: number } | null>(null);
   const drag = useRef<{ pointer: number; x: number; y: number; width: number; start: FurniturePosition; item: Furniture; bounds: PositionBounds } | null>(null);
   const categoryList = useRef<HTMLDivElement>(null);
   const categoryScrollTrack = useRef<HTMLDivElement>(null);
@@ -331,6 +336,7 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
     if (change.position) positions[key] = change.position;
   }
   const activeItem = selected && !hidden.has(selected.category) ? selected : undefined;
+  const fixed = activeItem && fixedCategories.includes(activeItem.category);
   const movable = activeItem && canMove(activeItem);
   const surface = movable && surfaceCategories.includes(activeItem.category);
   const resizable = movable && !surface;
@@ -346,9 +352,12 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
     const measure = () => {
       const frameBox = frame.getBoundingClientRect();
       const box = art.getBoundingClientRect();
-      const x = Math.round(Math.max(145, Math.min(frame.clientWidth - 4, box.right - frameBox.left - frame.clientLeft)));
-      const y = Math.round(Math.max(4, Math.min(frame.clientHeight - 36, box.top - frameBox.top - frame.clientTop - 16)));
-      setControlAnchor((previous) => previous?.id === activeId && previous.x === x && previous.y === y ? previous : { id: activeId, x, y });
+      const keepInside = (value: number, limit: number) => Math.round(Math.max(16, Math.min(limit - 16, value)));
+      const x = keepInside(box.right - frameBox.left - frame.clientLeft, frame.clientWidth);
+      const top = keepInside(box.top - frameBox.top - frame.clientTop, frame.clientHeight);
+      const bottom = keepInside(box.bottom - frameBox.top - frame.clientTop, frame.clientHeight);
+      setControlAnchor((previous) => previous?.id === activeId && previous.x === x && previous.top === top && previous.bottom === bottom
+        ? previous : { id: activeId, x, top, bottom });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(frame);
@@ -357,10 +366,21 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
     return () => observer.disconnect();
   }, [activeId, activePosition?.x, activePosition?.y, scale]);
 
-  function resizeItem(item: Furniture, step: number) {
+  function resizeItem(item: Furniture, requestedScale: number) {
     const position = positions[item.category] ?? defaultPosition;
-    const nextScale = Math.min(1.5, Math.max(0.5, Math.round((scale + step) * 10) / 10));
+    const nextScale = Math.min(1.5, Math.max(0.5, Math.round(requestedScale * 100) / 100));
+    if (nextScale === scale) return;
     setDraft((previous) => ({ ...previous, [item.category]: { item: item.id, visible: true, position: { ...position, scale: nextScale } } }));
+  }
+
+  function startResize(event: PointerEvent<HTMLButtonElement>) {
+    if (!activeId || busy || event.button !== 0 || resizeDrag.current) return;
+    const art = sceneRef.current?.querySelector(`[data-furniture="${CSS.escape(activeId)}"]`);
+    if (!art) return;
+    const box = art.getBoundingClientRect();
+    resizeDrag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, scale,
+      width: box.width / (2 * scale), height: box.height / (2 * scale) };
+    event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function setPlacement(item: Furniture, visible: boolean) {
@@ -444,7 +464,12 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
     if (busy) return;
     setBusy(true);
     try {
-      if (!await askConfirm({ title: "가구를 구매할까요?", message: `${item.name} · ${item.price}코인`, confirmText: "구매하기" })) return;
+      const remaining = data.coins - item.price;
+      if (remaining < 0) {
+        toast.info(`${Math.abs(remaining)}코인이 더 필요해요.`);
+        return;
+      }
+      if (!await askConfirm({ title: "가구를 구매할까요?", message: `${item.name} · ${item.price}코인 · 구매 후 ${remaining}코인`, confirmText: "구매하기" })) return;
       await save("furniture/buy", { item: item.id });
       toast.success("내 가구에 추가했어요.");
     } catch (cause) { toast.error((cause as Error).message); }
@@ -482,7 +507,12 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
   if (!shop) return <div className="bk-decorate-editor" style={roomArt(draftRoom, positions)}>
     <div className="bk-editor-preview">
       <h2 className="bk-editor-preview-heading">미리보기</h2>
-      <div className="bk-editor-scene" ref={sceneRef} data-moving-category={movable ? activeItem.category : undefined}
+      <Link className="bk-chip bk-editor-shop" to="/decorate/shop">
+        <img src={shopIcon} alt="" />
+        상점
+      </Link>
+      <div className="bk-editor-scene" ref={sceneRef} data-selected-category={activeItem?.category}
+        data-moving-category={movable ? activeItem.category : undefined}
         data-moving-surface={movable && surface ? "" : undefined}
         tabIndex={0} aria-label={movable ? `${activeItem.name} 위치 조정` : "가구 배치 미리보기"}
         onPointerDown={startDrag}
@@ -503,22 +533,35 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
           movePosition(activeItem, start, offset[0], offset[1], getPositionBounds(event.currentTarget, art, start));
         }}>
         <CafeRoom draftRoom={draftRoom} hidden={[...hidden]} interactive={false} showBooks={false} />
+        <div className="bk-editor-selection-status" role="status">
+          {fixed && <span>이동 불가</span>}
+        </div>
         {!hidden.has("button") && (draftRoom.button || selected?.category === "button") &&
           <span className="bk-editor-read-preview" data-furniture={draftRoom.button ?? selected?.id}>오늘도 책 읽기</span>}
-        {activeItem && <div className="bk-editor-item-controls" role="group" aria-label={`${activeItem.name} 편집`}
-          style={controlAnchor?.id === activeItem.id ? { left: controlAnchor.x, top: controlAnchor.y } : undefined}>
-          {resizable && <>
-            <button type="button" aria-label="크기 줄이기" disabled={busy || scale <= 0.5} onClick={() => resizeItem(activeItem, -0.1)}>−</button>
-            <output aria-label="가구 크기">{Math.round(scale * 100)}%</output>
-            <button type="button" aria-label="크기 늘리기" disabled={busy || scale >= 1.5} onClick={() => resizeItem(activeItem, 0.1)}>+</button>
-          </>}
-          <button className="bk-editor-item-remove" type="button" aria-label={`${activeItem.name} 제거`}
+        {activeItem && <>
+          <button className="bk-editor-item-control bk-editor-item-remove" type="button" aria-label={`${activeItem.name} 제거`}
+            style={controlAnchor?.id === activeItem.id ? { left: controlAnchor.x, top: controlAnchor.top } : undefined}
             disabled={busy} onClick={() => setPlacement(activeItem, false)}>×</button>
-        </div>}
-        <Link className="bk-chip bk-editor-shop" to="/decorate/shop">
-          <img src={shopIcon} alt="" />
-          상점
-        </Link>
+          {resizable && controlAnchor?.id === activeItem.id && <button
+            className="bk-editor-item-control bk-editor-item-resize" type="button" role="slider"
+            aria-label={`${activeItem.name} 크기 조절`} aria-valuemin={50} aria-valuemax={150} aria-valuenow={Math.round(scale * 100)}
+            style={{ left: controlAnchor.x, top: controlAnchor.bottom }} disabled={busy}
+            onPointerDown={startResize}
+            onPointerMove={(event) => {
+              const active = resizeDrag.current;
+              if (busy || active?.pointer !== event.pointerId) return;
+              const delta = ((event.clientX - active.x) * active.width + (event.clientY - active.y) * active.height) /
+                (active.width ** 2 + active.height ** 2);
+              resizeItem(activeItem, active.scale + delta);
+            }}
+            onLostPointerCapture={() => { resizeDrag.current = null; }}
+            onKeyDown={(event) => {
+              const amount = { ArrowLeft: -0.05, ArrowDown: -0.05, ArrowRight: 0.05, ArrowUp: 0.05 }[event.key];
+              if (amount === undefined && event.key !== "Home" && event.key !== "End") return;
+              event.preventDefault();
+              resizeItem(activeItem, event.key === "Home" ? 0.5 : event.key === "End" ? 1.5 : scale + (amount ?? 0));
+            }} />}
+        </>}
       </div>
     </div>
     <section className="bk-editor-inventory" aria-label="보유한 가구 선택">
@@ -568,11 +611,11 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
         {(item.owned || !item.attendance_required) && <div className="bk-product-actions">
           <p className="bk-product-status">{item.owned ? "✓ 보유 중" : <><img src={coinIcon} alt="" />{item.price}</>}</p>
           {item.owned ? <Link className="bk-chip" to="/decorate" state={{ previewItem: item.id }}>미리보기</Link> :
-            <button type="button" className="bk-chip bk-buy" disabled={busy}
-              onClick={() => void buy(item)}>구매하기</button>}
+            <button type="button" className="bk-chip" disabled={busy}
+              onClick={() => void buy(item)}>{data.coins < item.price ? `${item.price - data.coins}코인 더 필요` : "구매하기"}</button>}
         </div>}
       </article>)}</div>
-    <Link className="bk-button bk-shop-decorate" to="/decorate">
+    <Link className="action-button bk-shop-decorate" to="/decorate">
       <img src={brush} alt="" />
       내 북카페 꾸미기
     </Link>

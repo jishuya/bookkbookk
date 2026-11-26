@@ -143,7 +143,7 @@ export function PushSettings() {
   }
 
   return <section className="space-y-3 border-t border-line pt-4">
-    <h2 className="text-lg font-semibold">이 기기의 알림</h2>
+    <h2>이 기기의 알림</h2>
     <p role="status">{statusText[status]}</p>
     <div className="flex flex-wrap gap-2">
       {(status === "disabled" || status === "out-of-sync") && ready && <Button loading={busy} onClick={() => void run("enable")}>

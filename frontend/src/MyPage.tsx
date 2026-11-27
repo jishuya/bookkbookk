@@ -147,7 +147,7 @@ export function MyPage() {
       {panel === "theme" && <ThemeSetting />}
       {panel === "help" && <div className="bk-section">
         <details><summary>독서 기록은 어디에서 볼 수 있나요?</summary><p>하단의 내 기록에서 날짜별 독서 기록을 볼 수 있어요.</p></details>
-        <details><summary>대표 책은 어디에서 바꾸나요?</summary><p>북카페에서 대표 책 변경을 눌러 책장에 놓을 책을 고를 수 있어요.</p></details>
+        <details><summary>대표 책은 어디에서 바꾸나요?</summary><p>북카페에서 책 오른쪽 위의 둥근 수정 버튼을 눌러 그 자리에 놓을 책을 고를 수 있어요.</p></details>
         <details><summary>앱을 홈 화면에 어떻게 추가하나요?</summary><p>마이페이지의 앱 설정에서 설치 가능 여부와 방법을 확인할 수 있어요.</p></details>
       </div>}
     </Overlay>}

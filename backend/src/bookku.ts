@@ -98,7 +98,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const client = await pool.connect();
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      const books = await client.query(`SELECT b.id, title, author, total_pages, cover_id, cover_url, isbn, favorite, featured_slot, created_at,
+      const books = await client.query(`SELECT b.id, title, author, total_pages, cover_id, cover_url, isbn, favorite, featured_slot, featured_reason, created_at,
         COALESCE((SELECT max(last_page) FROM reading_records WHERE book_id = b.id), 0)::int AS current_page
         FROM books b WHERE user_id = $1 ORDER BY created_at DESC, id`, [owner]);
       const records = await client.query(`SELECT r.id, r.book_id, (r.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day, r.last_page, r.text, r.quote, r.mood, r.drawing_id, r.photo_id,
@@ -260,12 +260,44 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     response.status(204).end();
   });
 
+  router.get("/exhibitions", async (request, response) => {
+    const owner = response.locals.user.id;
+    const before = request.query.before ?? null;
+    if (before !== null && (typeof before !== "string" || !/^[1-9][0-9]{0,18}$/.test(before) ||
+      BigInt(before) > 9223372036854775807n)) invalid("지난 전시 주소를 확인해 주세요.");
+    const { rows } = await pool.query(`SELECT id::text, archived_at, books FROM cafe_exhibitions
+      WHERE user_id = $1 AND ($2::bigint IS NULL OR cafe_exhibitions.id < $2::bigint)
+      ORDER BY cafe_exhibitions.id DESC LIMIT 21`, [owner, before]);
+    const exhibitions = rows.slice(0, 20);
+    response.set("Cache-Control", "no-store").json({
+      exhibitions, next: rows.length > exhibitions.length ? exhibitions.at(-1)?.id : null,
+    });
+  });
+
+  router.post("/featured/reason", async (request, response) => {
+    const owner = response.locals.user.id;
+    const book = id(request.body?.book);
+    const reason = string(request.body?.reason, 240);
+    await transaction(pool, owner, async (db) => {
+      const updated = await db.query("UPDATE books SET featured_reason = $3 WHERE user_id = $1 AND id = $2 AND featured_slot IS NOT NULL",
+        [owner, book, reason]);
+      if (!updated.rowCount) missing();
+    });
+    response.status(204).end();
+  });
+
   router.post("/featured", async (request, response) => {
     const owner = response.locals.user.id;
-    const slot = integer(request.body?.slot, 1, 3);
+    const slot = integer(request.body?.slot, 1, 6);
     const book = request.body?.book == null ? null : id(request.body.book);
     await transaction(pool, owner, async (db) => {
-      await db.query("UPDATE books SET featured_slot = NULL WHERE user_id = $1 AND featured_slot = $2", [owner, slot]);
+      const { rows: [current] } = await db.query("SELECT id FROM books WHERE user_id = $1 AND featured_slot = $2", [owner, slot]);
+      if ((current?.id ?? null) === (book?.toLowerCase() ?? null)) return;
+      await db.query(`INSERT INTO cafe_exhibitions (user_id, books)
+        SELECT $1, jsonb_agg(jsonb_build_object('title', title, 'author', author, 'reason', featured_reason) ORDER BY featured_slot)
+        FROM books WHERE user_id = $1 AND featured_slot IS NOT NULL
+        HAVING bool_or(featured_slot = $2 OR id = $3)`, [owner, slot, book]);
+      await db.query("UPDATE books SET featured_slot = NULL, featured_reason = '' WHERE user_id = $1 AND featured_slot = $2", [owner, slot]);
       if (book && !(await db.query("UPDATE books SET featured_slot = $3 WHERE user_id = $1 AND id = $2", [owner, book, slot])).rowCount) missing();
     });
     response.status(204).end();
@@ -275,9 +307,11 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const owner = response.locals.user.id;
     const action = request.params.action;
     if (action !== "buy" && action !== "apply") missing();
+    const reset = action === "apply" && request.body?.reset === true;
     const changes = action === "apply" && request.body?.changes !== undefined ? request.body.changes : [request.body];
-    if (!Array.isArray(changes) || changes.length < 1 || changes.length > 14) invalid("가구 변경 목록을 확인해주세요.");
+    if (!Array.isArray(changes) || (!reset && changes.length === 0) || changes.length > 14) invalid("가구 변경 목록을 확인해주세요.");
     await transaction(pool, owner, async (db) => {
+      if (reset) await db.query("DELETE FROM room WHERE user_id = $1", [owner]);
       const categories = new Set<string>();
       for (const change of changes) {
         const item = string(change?.item, 60, true);

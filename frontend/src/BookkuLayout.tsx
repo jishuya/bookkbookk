@@ -135,7 +135,22 @@ export function ReadingData() {
 
 
   if (!data) return error
-    ? <div className="bk-card" role="alert">{error} <button className="bk-button" onClick={() => { setError(""); setAttempt(attempt + 1); }}>다시 시도</button></div>
+    ? <div className="bk-reading-error">
+      <section className="bk-reading-error-card" aria-labelledby="bk-reading-error-title">
+        <div className="bk-reading-error-illustration"><img src={accountCoffee} alt="" /></div>
+        <div role="alert">
+          <h2 id="bk-reading-error-title">북카페를 열지 못했어요</h2>
+          <p>
+            {error.replace(/\s*잠시 후 다시 시도하세요\.$/u, "")}
+            <span className="block">잠시 후 다시 시도해 주세요.</span>
+          </p>
+        </div>
+        <button className="action-button" type="button" onClick={() => {
+          setError("");
+          setAttempt((previous) => previous + 1);
+        }}>다시 시도</button>
+      </section>
+    </div>
     : <p className="bk-card" role="status">북카페를 열고 있어요…</p>;
 
   return <BookkuContext.Provider value={{ data, save: async <T,>(endpoint: string, body: object) => {

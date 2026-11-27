@@ -95,9 +95,13 @@ export function AuthPage({ register = false }: { register?: boolean }) {
         const { verificationRequired } = await authWrite<{ verificationRequired: boolean }>("/api/auth/register", { email, password, displayName: data.get("displayName") });
         navigate("/login", { replace: true, state: { from: target, signup: { email, verificationRequired } } });
       } else {
-        await auth.login(email, password, data.has("keepSignedIn"));
+        await auth.login(email, password);
         try {
-          localStorage.setItem(rememberedEmailKey, email);
+          if (data.has("rememberEmail")) {
+            localStorage.setItem(rememberedEmailKey, email);
+          } else {
+            localStorage.removeItem(rememberedEmailKey);
+          }
         } catch { /* Login can succeed with browser storage disabled. */ }
         navigate(target, { replace: true });
       }
@@ -136,8 +140,8 @@ export function AuthPage({ register = false }: { register?: boolean }) {
             </button>
           </div>}
       </Field>
-      {!register && <div className="bk-keep-signed-in">
-        <Check label="로그인 유지하기" name="keepSignedIn" />
+      {!register && <div className="bk-remember-email">
+        <Check label="아이디 기억하기" name="rememberEmail" defaultChecked={!!rememberedEmail} />
       </div>}
       {error && !error.details.fields && <p role="alert" className="text-danger">{error.message}</p>}
       <Button type="submit" className={register ? "w-full" : "w-full bk-login-submit"} loading={busy}>{register ? "회원가입" : "로그인"}</Button>

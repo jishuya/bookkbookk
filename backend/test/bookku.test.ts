@@ -69,6 +69,12 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/favorites", { book, favorite: true }, other)).status, 404);
     assert.equal((await post("/bookku/favorites", { book, favorite: true }, owner)).status, 204);
     let data = await (await get("/bookku", owner)).json();
+    for (const [id, category] of [["plant-basic", "plant"], ["light-basic", "ornament"]] as const) {
+      const item = data.furniture.find((entry: { id: string }) => entry.id === id);
+      assert.equal(item?.price, 60, id);
+      assert.equal(item?.owned, false, id);
+      assert.equal(data.room[category], undefined, id);
+    }
     assert.equal(data.books.length, 1);
     assert.equal(data.books[0].favorite, true);
     assert.equal(data.books[0].isbn, bookBody.isbn);
@@ -131,6 +137,20 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.deepEqual(growth.growth, { stage: 1, reflectionDays: 1 });
     assert.equal(growth.coinHistory.filter((entry: { kind: string }) => entry.kind === "pages").length, 2);
     assert.equal((await post("/bookku/featured", { slot: 2, book }, owner)).status, 204);
+    const reason = "별빛이 길을 알려주는 장면이 좋아요.";
+    assert.equal((await post("/bookku/featured/reason", { book, reason }, other)).status, 404);
+    assert.equal((await post("/bookku/featured/reason", { book, reason }, owner)).status, 204);
+    assert.equal((await (await get("/bookku", owner)).json()).books[0].featured_reason, reason);
+    assert.equal((await post("/bookku/featured", { slot: 2, book }, owner)).status, 204);
+    assert.deepEqual((await (await get("/bookku/exhibitions", owner)).json()).exhibitions, []);
+    assert.equal((await post("/bookku/featured", { slot: 2, book: null }, owner)).status, 204);
+    assert.equal((await post("/bookku/featured/reason", { book, reason }, owner)).status, 404);
+    const archived = await (await get("/bookku/exhibitions", owner)).json();
+    assert.deepEqual(archived.exhibitions[0].books, [{ title: bookBody.title, author: bookBody.author, reason }]);
+    assert.deepEqual((await (await get("/bookku/exhibitions", other)).json()).exhibitions, []);
+    assert.equal((await post("/bookku/featured", { slot: 6, book }, owner)).status, 204);
+    assert.equal((await post("/bookku/featured", { slot: 7, book }, owner)).status, 400);
+    assert.equal((await (await get("/bookku", owner)).json()).books[0].featured_reason, "");
     assert.equal((await post("/bookku/furniture/buy", { item: "shelf-pink" }, owner)).status, 409);
     await pool.query(`INSERT INTO attendance_rewards (user_id, day)
       SELECT $1, current_date - n FROM generate_series(1, 20) AS n`, [user.id]);
@@ -142,7 +162,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     data = await (await get("/bookku", owner)).json();
     assert.equal(data.coins, 50);
     assert.equal(data.room.shelf, "shelf-pink");
-    assert.equal(data.books[0].featured_slot, 2);
+    assert.equal(data.books[0].featured_slot, 6);
     assert.equal(data.books[0].current_page, 50);
 
     const ornament = "ornament-cat";

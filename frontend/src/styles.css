@@ -153,6 +153,7 @@
 }
 
 :where(.bk-chip, .bk-tabs button) { border-radius: 999px; font-size: var(--text-sm); }
+:where(.bk-chip) { min-height: 2rem; padding-block: .2rem; }
 :where(.bk-round) { min-width: var(--button-size); padding: 0; border-radius: 50%; font-size: 1.35rem; }
 :where(.action-button, .bk-chip, .bk-tabs button)[aria-pressed="true"] {
   border-color: var(--button-selected-line);
@@ -315,6 +316,14 @@ body:has(.bk-nav) .toast-stack {
   padding-inline: .65rem;
   font-size: var(--text-sm);
   white-space: nowrap;
+}
+.bk-back-button:enabled,
+.bk-editor-shop {
+  box-shadow: inset 0 1px 0 #ffffffa6, 0 2px 0 #a975494d, 0 4px 8px #754b2926;
+}
+.bk-back-button:enabled:active,
+.bk-editor-shop:active {
+  box-shadow: inset 0 1px 3px #754b2926, 0 1px 2px #754b2926;
 }
 .bk-back-arrow {
   display: block;

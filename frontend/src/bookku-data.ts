@@ -11,6 +11,7 @@ export type Book = {
   favorite?: boolean;
   cover_id: string | null;
   featured_slot: number | null;
+  featured_reason?: string;
   created_at: string;
 };
 

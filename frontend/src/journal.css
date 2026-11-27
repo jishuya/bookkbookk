@@ -22,18 +22,15 @@
   position: relative;
   flex-direction: column;
   gap: 0;
-  padding-inline: calc(5cqi + .55rem) .3rem;
-  border-color: #cda988;
-  background: #fffdf9;
-  box-shadow: 0 2px 5px #80512924;
+  padding-inline: calc(4.7cqi + .55rem) .3rem;
 }
 
 .bk-journal-totals .bk-stat-icon {
   position: absolute;
   inset-inline-start: calc(.55rem + 4px);
   top: 50%;
-  width: 5cqi;
-  height: 5cqi;
+  width: 4.7cqi;
+  height: 4.7cqi;
   transform: translateY(-50%);
 }
 
@@ -47,9 +44,8 @@
 
 .bk-journal dt { color: var(--journal-muted); font-size: var(--text-sm); font-weight: 700; }
 .bk-journal dd { margin: 0; font-size: var(--text-base); font-weight: 700; overflow-wrap: anywhere; }
-.bk-journal-totals dt { color: inherit; word-break: keep-all; }
-.bk-journal-totals dd { max-width: 100%; }
-.bk-journal .bk-journal-totals strong { font-size: max(var(--text-base), 4.6cqi); }
+.bk-journal-totals dt { color: inherit; font-size: inherit; font-weight: inherit; word-break: keep-all; }
+.bk-journal-totals dd { max-width: 100%; font-size: inherit; font-weight: inherit; }
 .bk-journal-calendar { position: relative; margin-top: .9rem; }
 .bk-journal-bear { position: absolute; bottom: 100%; left: .65rem; width: 2.65rem; margin-bottom: -.7rem; pointer-events: none; }
 

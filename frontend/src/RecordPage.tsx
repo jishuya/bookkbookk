@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { type Book, type Reading, type RecordSaveResult, coinLabels, imageUrl, preparePhoto, useBookku } from "./bookku-data";
-import { BookCover, MissingBook } from "./Books";
+import { bookReadingDates, BookCover, MissingBook, StoryPageEntry, type ReadingSchedule } from "./Books";
 import { Drawing } from "./Drawing";
 import { useFeedback } from "./feedback";
 import { Overlay } from "./Overlay";
@@ -56,7 +56,7 @@ const thoughtQuestions = [
 
 function pickThoughtQuestions(excluded: string[] = []) {
   const remaining = thoughtQuestions.filter((question) => !excluded.includes(question));
-  return Array.from({ length: 3 }, () => {
+  return Array.from({ length: 2 }, () => {
     const index = Math.floor(Math.random() * remaining.length);
     return remaining.splice(index, 1)[0];
   });
@@ -81,7 +81,7 @@ export function RecordPage() {
 function Editor({ book, record, previous, lastAllowedPage, mode }: {
   book: Book; record?: Reading; previous: number; lastAllowedPage: number; mode: string | null;
 }) {
-  const { save } = useBookku();
+  const { data, save } = useBookku();
   const { toast } = useFeedback();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -91,8 +91,8 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
   const [questions, setQuestions] = useState(pickThoughtQuestions);
   const [showMoreQuestions, setShowMoreQuestions] = useState(false);
   const [page, setPage] = useState(record?.last_page?.toString() ?? "");
+  const [readingSchedule, setReadingSchedule] = useState<ReadingSchedule>();
   const [text, setText] = useState(record?.text ?? "");
-  const [quote, setQuote] = useState(record?.quote ?? "");
   const [mood, setMood] = useState(record?.mood ?? "");
   const [photo, setPhoto] = useState<string | null>();
   const [drawing, setDrawing] = useState<string | null>();
@@ -106,10 +106,19 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving || uploading) return;
+    const lastPage = page === "" ? null : Number(page);
+    if (lastPage !== null && (!/^[0-9]+$/u.test(page) || lastPage < firstAllowedPage || lastPage > lastAllowedPage)) {
+      setError(`${firstAllowedPage}~${lastAllowedPage}쪽 사이의 숫자를 입력해 주세요.`);
+      return;
+    }
+    if (readingSchedule && readingSchedule.startedOn > readingSchedule.endedOn) {
+      setError("시작일은 종료일보다 늦을 수 없어요.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
-      const result = await save<RecordSaveResult>("records", { id, book: book.id, edit: !!record, lastPage: page === "" ? null : Number(page), text, quote, mood, photo, drawing });
+      const result = await save<RecordSaveResult>("records", { id, book: book.id, edit: !!record, lastPage, readingSchedule, text, mood, photo, drawing });
       if (result?.rewards?.length) {
         const totals = new Map<string, number>();
         for (const reward of result.rewards) {
@@ -122,7 +131,7 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
       } else {
         toast.success("독서 기록을 저장했어요.");
       }
-      if (!record && state?.fromBookStory && window.history.state?.idx > 0) navigate(-1);
+      if (state?.fromBookStory && window.history.state?.idx > 0) navigate(-1);
       else navigate(record ? "/journal?day=" + record.day : "/books/" + book.id, { replace: true });
     } catch (cause) {
       setError((cause as Error).message);
@@ -132,18 +141,12 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
   }
 
   const firstAllowedPage = Math.max(1, previous);
-  const enteredPage = page === "" ? previous : Number(page);
-
-  function stepPage(offset: number) {
-    setPage((value) => {
-      const next = (value === "" ? previous : Number(value)) + offset;
-      const wholePage = offset > 0 ? Math.floor(next) : Math.ceil(next);
-      return String(Math.min(lastAllowedPage, Math.max(firstAllowedPage, wholePage)));
-    });
-  }
-
+  const enteredPage = /^[0-9]+$/u.test(page) ? Number(page) : NaN;
+  const previewPage = Math.min(lastAllowedPage, page
+    ? Math.max(firstAllowedPage, Number.isSafeInteger(enteredPage) ? enteredPage : previous)
+    : previous);
   const bookSummary = <div className="bk-review-book-summary">
-    <BookCover book={book} hideTitle />
+    <BookCover book={book} hideTitle page={previewPage} />
     <div className="bk-review-book-details">
       <div className="bk-review-book-title">
         <strong>{book.title}</strong>
@@ -157,22 +160,12 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
   return <form className="bk-form bk-review" onSubmit={submit}>
     <div className="bk-card bk-selected-book bk-review-book">
       {bookSummary}
-      <div className="bk-review-pages">
-        <div className="bk-review-page-heading">
-          <label htmlFor="review-last-page">오늘 마지막으로 읽은 쪽</label>
-          <p>전체 <strong>{book.total_pages.toLocaleString("ko-KR")}쪽</strong></p>
-        </div>
-        <div className="bk-review-page-stepper">
-          <button type="button" className="bk-chip" aria-label="읽은 쪽수 1쪽 줄이기"
-            disabled={enteredPage <= firstAllowedPage} onClick={() => stepPage(-1)}>−</button>
-          <input id="review-last-page" type="number" inputMode="numeric" min={firstAllowedPage} max={lastAllowedPage}
-            value={page} autoFocus={mode === "pages"} placeholder={`지난번 ${previous}쪽`}
-            onChange={(event) => setPage(event.target.value)} />
-          <button type="button" className="bk-chip" aria-label="읽은 쪽수 1쪽 늘리기"
-            disabled={page !== "" && enteredPage >= lastAllowedPage} onClick={() => stepPage(1)}>+</button>
-        </div>
-        {page !== "" && <p>새로 읽은 쪽수 <strong>{Math.max(0, enteredPage - previous)}쪽</strong></p>}
-      </div>
+      <section className="bk-story-progress">
+        <StoryPageEntry book={book} {...bookReadingDates(book, data.records)}
+          minimumPage={firstAllowedPage} maximumPage={lastAllowedPage}
+          draft={{ page, previewPage, fallbackPage: previous, disabled: saving, autoFocus: mode === "pages",
+            onPageChange: setPage, onScheduleChange: setReadingSchedule }} />
+      </section>
     </div>
     <section className="bk-card bk-review-note" aria-labelledby="review-note-title">
       <div className="bk-review-note-heading">
@@ -183,29 +176,36 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
           <span aria-hidden="true">{showMoreQuestions ? "▴" : "▾"}</span>
         </button>
       </div>
-      <div id="review-prompts" hidden={!showMoreQuestions}>
+      <div id="review-prompts" className="bk-review-prompts-panel" hidden={!showMoreQuestions}>
         <ul className="bk-review-prompts" aria-live="polite" aria-atomic="true">
-          {questions.map((question, index) => <li key={question}>
-            <span aria-hidden="true">{["⭐", "🌱", "🪻"][index]} </span>{question}
+          {questions.map((question, index) => <li key={index}>
+            <span><span aria-hidden="true">{index === 0 ? "⭐" : "🌱"} </span>{question}</span>
           </li>)}
         </ul>
-        <button type="button" className="action-button action-text bk-review-prompts-refresh" onClick={() => setQuestions(pickThoughtQuestions(questions))}>
-          <span aria-hidden="true">↻</span> 다른 질문 보기
+        <button type="button" className="action-button action-text bk-review-prompts-refresh"
+          aria-label="질문 새로고침" onClick={() => setQuestions((current) => pickThoughtQuestions(current))}>
+          <span aria-hidden="true">↻</span>
         </button>
       </div>
-      <div className="bk-review-paper">
-        <textarea autoFocus={mode === "reflection"} aria-label="책을 읽고 어떤 느낌이 들었나요?" value={text} onChange={(event) => setText(event.target.value)}
-          maxLength={6000} rows={4} placeholder="오늘의 이야기를 남겨 봐요." />
-        <span aria-hidden="true">🐻</span>
-      </div>
-      <details className="bk-review-quote" open={Boolean(record?.quote)}>
-        <summary>글귀 남기기 <small>(선택)</small></summary>
-        <label htmlFor="review-quote">인상 깊은 글귀</label>
+      <div className="bk-review-entry">
+        {(photoSource || drawingSource) && <div className="bk-review-attachments">
+          {photoSource && <figure>
+            <img src={photoSource} alt="첨부 사진" />
+            <button type="button" aria-label="사진 지우기" disabled={uploading || saving} onClick={() => setPhoto(null)}>×</button>
+          </figure>}
+          {drawingSource && <figure>
+            <img src={drawingSource} alt="첨부 그림" />
+            <button type="button" aria-label="그림 편집" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>
+              <img className="bk-review-icon" src={pencilIcon} alt="" />
+            </button>
+          </figure>}
+        </div>}
         <div className="bk-review-paper">
-          <textarea id="review-quote" value={quote} onChange={(event) => setQuote(event.target.value)}
-            maxLength={6000} rows={3} placeholder="책에서 기억하고 싶은 문장을 적어 봐요." />
+          <textarea autoFocus={mode === "reflection"} aria-label="책을 읽고 어떤 느낌이 들었나요?" value={text} onChange={(event) => setText(event.target.value)}
+            maxLength={6000} rows={4} placeholder="오늘의 이야기를 남겨 봐요. #책추천처럼 해시태그를 쓸 수 있어요." />
+          <span aria-hidden="true">🐻</span>
         </div>
-      </details>
+      </div>
       <p className="bk-review-attachment-label"><img className="bk-review-icon" src={clipIcon} alt="" /> 사진이나 그림을 덧붙여도 좋아요 <small>(선택)</small></p>
       <div className="bk-review-actions">
         <button type="button" className="action-button" disabled={uploading || saving} onClick={() => photoInput.current?.click()}>
@@ -224,16 +224,9 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
         try { setPhoto(await preparePhoto(file)); } catch (cause) { setError((cause as Error).message); }
         finally { setUploading(false); }
       }} />
-      {(photoSource || drawingSource) && <div className="bk-review-attachments">
-        {photoSource && <div><img src={photoSource} alt="첨부 사진" /><strong>사진 첨부됨</strong>
-          <button type="button" aria-label="사진 지우기" disabled={saving} onClick={() => setPhoto(null)}>×</button></div>}
-        {drawingSource && <div className="bk-review-attachment-drawing"><img src={drawingSource} alt="첨부 그림" /><strong>그림 완성됨</strong>
-          <button type="button" aria-label="그림 편집" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>✏️</button></div>}
-      </div>}
     </section>
-    {showDrawing && <Overlay backButton kind="sheet" title="그림 그리기" className="bk-drawing-sheet"
+    {showDrawing && <Overlay kind="sheet" title="그림 그리기" className="bk-drawing-sheet"
       onClose={() => setShowDrawing(false)}>
-      <div className="bk-card bk-selected-book bk-review-book">{bookSummary}</div>
       <Drawing initial={drawingSource ?? undefined} onAttach={(result) => {
         if (result !== undefined) setDrawing(result);
         setShowDrawing(false);

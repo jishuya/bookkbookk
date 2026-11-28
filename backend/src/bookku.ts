@@ -32,6 +32,22 @@ function integer(value: unknown, min: number, max: number) {
   return value;
 }
 
+function bookRating(value: unknown) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 5) {
+    invalid("별점은 0부터 5 사이의 정수로 선택해 주세요.");
+  }
+  return value;
+}
+
+function readingDate(value: unknown) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) {
+    invalid("독서 날짜를 확인해 주세요.");
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) invalid("독서 날짜를 확인해 주세요.");
+  return value;
+}
+
 async function transaction<T>(pool: Pool, owner: string, work: (db: PoolClient) => Promise<T>) {
   const db = await pool.connect();
   try {
@@ -99,6 +115,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const books = await client.query(`SELECT b.id, title, author, total_pages, cover_id, cover_url, isbn, favorite, featured_slot, featured_reason, created_at,
+        reading_started_on::text, reading_ended_on::text, story_recommendation, story_ribbon, rating,
         COALESCE((SELECT max(last_page) FROM reading_records WHERE book_id = b.id), 0)::int AS current_page
         FROM books b WHERE user_id = $1 ORDER BY created_at DESC, id`, [owner]);
       const records = await client.query(`SELECT r.id, r.book_id, (r.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day, r.last_page, r.text, r.quote, r.mood, r.drawing_id, r.photo_id,
@@ -171,16 +188,23 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const record = id(request.body?.id);
     const book = id(request.body?.book);
     const edit = request.body?.edit === true;
-    const note = string(request.body?.text ?? "", 6000);
+    const schedule = request.body?.readingSchedule;
+    const started = schedule === undefined ? null : readingDate(schedule?.startedOn);
+    const ended = schedule === undefined ? null : readingDate(schedule?.endedOn);
+    if (started && ended && started > ended) invalid("시작일은 종료일보다 늦을 수 없어요.");
+    const noteInput = request.body?.text === undefined ? undefined : string(request.body.text ?? "", 6000);
     const quote = request.body?.quote === undefined ? undefined : string(request.body.quote, 6000);
-    const mood = string(request.body?.mood ?? "", 10);
-    if (!moods.includes(mood)) invalid("감정 스티커를 확인해 주세요.");
+    const moodInput = request.body?.mood === undefined ? undefined : string(request.body.mood ?? "", 10);
+    if (moodInput !== undefined && !moods.includes(moodInput)) invalid("감정 스티커를 확인해 주세요.");
     const result = await transaction(pool, owner, async (db) => {
       const { rows: [existing] } = await db.query("SELECT * FROM reading_records WHERE id = $1 AND user_id = $2 AND book_id = $3", [record, owner, book]);
       if (edit && !existing) missing();
       if (!edit && existing) return { rewards: [], ...(await balance(db, owner)) };
+      const savedReflection = schedule === undefined ? undefined : existing;
+      const note = noteInput ?? savedReflection?.text ?? "";
+      const mood = moodInput ?? savedReflection?.mood ?? "";
       const { rows: [ownedBook] } = await db.query(`SELECT total_pages, isbn,
-        EXISTS (SELECT 1 FROM reading_records WHERE book_id = $1 AND last_page = books.total_pages) AS completed
+        COALESCE((SELECT max(last_page) FROM reading_records WHERE book_id = $1), 0) AS current_page
         FROM books WHERE id = $1 AND user_id = $2`, [book, owner]);
       if (!ownedBook) missing();
       const lastPage = request.body?.lastPage == null ? null : integer(request.body.lastPage, 1, ownedBook.total_pages);
@@ -190,6 +214,16 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
           min(last_page) FILTER (WHERE $3::boolean AND (created_at, id) > ((SELECT created_at FROM position), $2)) AS following
           FROM reading_records WHERE book_id = $1 AND id <> $2`, [book, record, edit]);
         if (lastPage < (bounds.previous ?? 1) || lastPage > (bounds.following ?? ownedBook.total_pages)) invalid("앞뒤 기록 사이의 쪽수를 입력해 주세요.");
+      }
+      const newlyCompleted = lastPage === ownedBook.total_pages && ownedBook.current_page < ownedBook.total_pages;
+      if (started && ended) {
+        await db.query("UPDATE books SET reading_started_on = $2, reading_ended_on = $3 WHERE id = $1", [book, started, ended]);
+        if (!edit && (lastPage ?? 0) === ownedBook.current_page && !note && !quote && !mood &&
+          request.body?.drawing == null && request.body?.photo == null) {
+          return { rewards: [], ...(await balance(db, owner)) };
+        }
+      } else if (newlyCompleted) {
+        await db.query("UPDATE books SET reading_ended_on = NULL WHERE id = $1 AND reading_ended_on IS NOT NULL", [book]);
       }
       const drawing = request.body?.drawing === undefined ? existing?.drawing_id ?? null : await attach(db, owner, request.body.drawing);
       const photo = request.body?.photo === undefined ? existing?.photo_id ?? null : await attach(db, owner, request.body.photo);
@@ -235,7 +269,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
             WHERE user_id = $1 AND day = $2::date AND kind = 'completion') < 2
         ) AS awards ON CONFLICT DO NOTHING RETURNING kind, coins`,
         [owner, day, ownedBook.isbn || book,
-          !ownedBook.completed && lastPage === ownedBook.total_pages && (!existing || existing.created_at >= enabledAt), enabledAt]);
+          newlyCompleted && (!existing || existing.created_at >= enabledAt), enabledAt]);
         rewards.push(...rows);
       }
       await db.query(`INSERT INTO inventory (user_id, item_id, paid)
@@ -250,12 +284,60 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     response.json(result);
   });
 
+  router.post("/records/remove-reflection", async (request, response) => {
+    const owner = response.locals.user.id;
+    const record = id(request.body?.id);
+    const book = id(request.body?.book);
+    await transaction(pool, owner, async (db) => {
+      const { rows: [existing] } = await db.query(
+        "SELECT last_page, drawing_id, photo_id FROM reading_records WHERE id = $1 AND user_id = $2 AND book_id = $3",
+        [record, owner, book],
+      );
+      if (!existing) missing();
+      if (existing.last_page === null) {
+        await db.query("DELETE FROM reading_records WHERE id = $1", [record]);
+      } else {
+        await db.query(`UPDATE reading_records SET text = '', quote = '', mood = '', drawing_id = NULL, photo_id = NULL
+          WHERE id = $1`, [record]);
+      }
+      const attachments = [existing.drawing_id, existing.photo_id].filter(Boolean);
+      if (attachments.length) {
+        await db.query("DELETE FROM images WHERE user_id = $1 AND id = ANY($2::uuid[])", [owner, attachments]);
+      }
+    });
+    response.status(204).end();
+  });
+
   router.post("/favorites", async (request, response) => {
     const book = id(request.body?.book);
     const favorite = request.body?.favorite;
     if (typeof favorite !== "boolean") invalid("좋아요 상태를 확인해 주세요.");
     const updated = await pool.query("UPDATE books SET favorite = $3 WHERE user_id = $1 AND id = $2",
       [response.locals.user.id, book, favorite]);
+    if (!updated.rowCount) missing();
+    response.status(204).end();
+  });
+
+  router.post("/ratings", async (request, response) => {
+    const book = id(request.body?.book);
+    const rating = bookRating(request.body?.rating);
+    const updated = await pool.query("UPDATE books SET rating = $3 WHERE user_id = $1 AND id = $2",
+      [response.locals.user.id, book, rating]);
+    if (!updated.rowCount) missing();
+    response.status(204).end();
+  });
+
+  router.post("/story-recommendation", async (request, response) => {
+    const book = id(request.body?.book);
+    const recommendation = string(request.body?.recommendation, 240);
+    const rating = request.body?.rating === undefined ? null : bookRating(request.body.rating);
+    const updated = await pool.query(`UPDATE books SET story_recommendation = $3, rating = COALESCE($4, rating),
+      story_ribbon = CASE
+        WHEN $3 = '' AND COALESCE($4, rating) = 0 THEN NULL
+        WHEN COALESCE(story_recommendation, featured_reason, '') = '' AND rating = 0 THEN floor(random() * 4)::smallint
+        ELSE story_ribbon
+      END
+      WHERE user_id = $1 AND id = $2 AND featured_slot IS NOT NULL`, [response.locals.user.id, book, recommendation, rating]);
     if (!updated.rowCount) missing();
     response.status(204).end();
   });

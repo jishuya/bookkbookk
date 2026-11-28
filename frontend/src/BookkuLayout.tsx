@@ -94,12 +94,6 @@ export function BookkuLayout() {
           <path d="M3 7h3m4 0h11M3 17h10m4 0h4" /><circle cx="8" cy="7" r="2" /><circle cx="15" cy="17" r="2" />
         </svg>
       </Link>}
-      {reviewScreen && <>
-        <button type="button" className="bk-round bk-review-help" aria-label="감상 작성 도움말" popoverTarget="review-help">💡</button>
-        <p id="review-help" className="bk-card bk-review-help-panel" popover="auto">
-          생각 한 줄, 사진, 그림, 기분 중 남기고 싶은 것을 골라 독서 일기를 만들어 보세요.
-        </p>
-      </>}
       {(homeRoute || storyFromHome) && auth.state.kind === "user" && <Link className="bk-round bk-home-settings" to="/settings" aria-label="설정">
         <img src={settingsIcon} alt="" />
       </Link>}

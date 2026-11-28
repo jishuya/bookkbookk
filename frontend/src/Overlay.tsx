@@ -3,6 +3,17 @@ import { trackOverlay } from "./overlay-history";
 import { BackButton, Button } from "./ui";
 
 const stack: HTMLDialogElement[] = [];
+const stackListeners = new Set<() => void>();
+
+export function subscribeToActiveOverlay(listener: () => void) {
+  stackListeners.add(listener);
+  return () => { stackListeners.delete(listener); };
+}
+
+export function getActiveOverlay() {
+  return stack.at(-1) ?? null;
+}
+
 let previousOverflow = "";
 
 export type OverlayProps = {
@@ -49,6 +60,7 @@ export function Overlay({
     }
     stack.push(dialog);
     dialog.showModal();
+    stackListeners.forEach((listener) => listener());
 
     const viewport = window.visualViewport;
     const updateViewport = () => {
@@ -65,6 +77,7 @@ export function Overlay({
       const wasTop = index === stack.length - 1;
       if (index !== -1) stack.splice(index, 1);
       dialog.close();
+      if (wasTop) stackListeners.forEach((listener) => listener());
       if (!stack.length) document.body.style.overflow = previousOverflow;
       if (wasTop && trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };

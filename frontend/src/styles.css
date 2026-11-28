@@ -50,6 +50,7 @@
   --layer-navigation: 10;
   --layer-notification: 30;
   --button-size: 2.75rem;
+  --filter-button-size: 1.75rem;
   --button-primary-size: 3rem;
   --button-primary: #a94030;
   --button-paper: #fff5e6;
@@ -464,7 +465,7 @@ body:has(.bk-nav) .toast-stack {
   width: min(calc(100% - 1.25rem), 32rem);
 }
 
-.overlay--large.overlay--modal .overlay-panel {
+.overlay--large.overlay--modal > .overlay-panel {
   padding: 3.35rem 0 2.8rem;
   border: 0;
   border-image: url("./assets/bookku/large-modal-frame.webp") 181 145 138 248 fill / 4.65rem 3.65rem 3.4rem 7rem stretch;
@@ -473,7 +474,7 @@ body:has(.bk-nav) .toast-stack {
   filter: drop-shadow(0 .55rem .9rem rgb(61 35 24 / 28%));
 }
 
-.overlay--large .overlay-header {
+.overlay--large > .overlay-panel > .overlay-header {
   position: relative;
   justify-content: center;
   min-height: 2.75rem;
@@ -482,11 +483,11 @@ body:has(.bk-nav) .toast-stack {
   text-align: center;
 }
 
-.overlay--large .overlay-header > div {
+.overlay--large > .overlay-panel > .overlay-header > div {
   width: min(100%, 19rem);
 }
 
-.overlay--large.overlay--modal .overlay-title {
+.overlay--large.overlay--modal > .overlay-panel > .overlay-header .overlay-title {
   display: grid;
   place-items: center;
   min-height: 3.45rem;
@@ -500,13 +501,13 @@ body:has(.bk-nav) .toast-stack {
   background: url("./assets/bookku/large-modal-star.webp") left top .18em / 1rem auto no-repeat;
 }
 
-.overlay--large .overlay-close-icon {
+.overlay--large > .overlay-panel > .overlay-header > .overlay-close-icon {
   position: absolute;
   inset-block-start: -1.65rem;
   inset-inline-end: .85rem;
 }
 
-.overlay--large.overlay--modal .overlay-footer {
+.overlay--large.overlay--modal > .overlay-panel > .overlay-footer {
   padding-bottom: 0;
 }
 

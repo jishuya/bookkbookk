@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
-import { Overlay } from "./Overlay";
+import { getActiveOverlay, Overlay, subscribeToActiveOverlay } from "./Overlay";
 import { Button } from "./ui";
 import alertArt from "./assets/bookku/modal-alert.webp";
 import confirmArt from "./assets/bookku/modal-confirm.webp";
@@ -42,6 +43,7 @@ export function FeedbackProvider({ children, maxToasts = 3, toastDuration = 4500
 }) {
   const { pathname } = useLocation();
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const activeOverlay = useSyncExternalStore(subscribeToActiveOverlay, getActiveOverlay, () => null);
   const [prompts, setPrompts] = useState<Pending[]>([]);
   const active = prompts[0]?.pathname === pathname ? prompts[0] : undefined;
   const pending = useRef<Pending[]>([]);
@@ -113,6 +115,22 @@ export function FeedbackProvider({ children, maxToasts = 3, toastDuration = 4500
     first?.resolve(result);
   }
 
+  const toastStack = (
+    <div className="toast-stack">
+      {toasts.map(({ id, kind, message }) => (
+        <div key={id} className="feedback-toast" data-kind={kind}>
+          <img className="feedback-toast-art" src={toastAppearance[kind].art} alt="" />
+          <p className="feedback-toast-copy" role={kind === "error" ? "alert" : "status"}>
+            <strong>{toastAppearance[kind].label}</strong>{" "}{message}
+          </p>
+          <button className="feedback-toast-close" type="button" onClick={() => dismiss(id)} aria-label="알림 닫기">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <Feedback.Provider value={{
       toast: {
@@ -126,19 +144,7 @@ export function FeedbackProvider({ children, maxToasts = 3, toastDuration = 4500
       askConfirm: async (prompt, signal) => (await enqueue(prompt, "confirm", signal)) === "confirmed",
     }}>
       {children}
-      <div className="toast-stack">
-        {toasts.map(({ id, kind, message }) => (
-          <div key={id} className="feedback-toast" data-kind={kind}>
-            <img className="feedback-toast-art" src={toastAppearance[kind].art} alt="" />
-            <p className="feedback-toast-copy" role={kind === "error" ? "alert" : "status"}>
-              <strong>{toastAppearance[kind].label}</strong>{" "}{message}
-            </p>
-            <button className="feedback-toast-close" type="button" onClick={() => dismiss(id)} aria-label="알림 닫기">
-              <span aria-hidden="true">×</span>
-            </button>
-          </div>
-        ))}
-      </div>
+      {activeOverlay ? createPortal(toastStack, activeOverlay) : toastStack}
       {active && (
         <Overlay title={active.title} description={active.message} backdrop={false}
           className="feedback-modal"

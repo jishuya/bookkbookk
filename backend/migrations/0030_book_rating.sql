@@ -1,0 +1,2 @@
+ALTER TABLE books
+  ADD COLUMN rating smallint NOT NULL DEFAULT 0 CHECK (rating BETWEEN 0 AND 5);

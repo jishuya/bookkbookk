@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router";
-import { BookCover, bookPercent, BookStats, FeaturedBookPicker, featuredSlots } from "./Books";
+import { BookCover, bookPercent, BookStats, FeaturedBookPicker, featuredSlots, storyRecommendationText, storyRibbonColor } from "./Books";
 import { PastExhibitions } from "./CafeExhibitions";
 import { useAuth } from "./auth";
 import { categories, type BookkuData, type Category, type Furniture, type FurniturePosition, useBookku } from "./bookku-data";
@@ -31,6 +31,13 @@ import mintDisplayShelf from "../../screen/decorate/bookshelf/mint01.png";
 import purpleDisplayShelf from "../../screen/decorate/bookshelf/purple01.png";
 import greenFinishedShelf from "../../screen/decorate/bookshelf/green02-unlit.webp";
 import mintFinishedShelf from "../../screen/decorate/bookshelf/mint02-unlit.webp";
+import basicWallpaper from "../../screen/decorate/background/basic.png";
+import flowerWallpaper from "../../screen/decorate/background/flower.png";
+import greenWallpaper from "../../screen/decorate/background/green.png";
+import mintWallpaper from "../../screen/decorate/background/mint.png";
+import purpleWallpaper from "../../screen/decorate/background/purple.png";
+import rainbowWallpaper from "../../screen/decorate/background/rainbow.png";
+import skyblueWallpaper from "../../screen/decorate/background/skyblue.png";
 import "./cafe-home.css";
 
 const furnitureImages = import.meta.glob<string>("./assets/bookku/decorate/*.webp", { eager: true, query: "?url", import: "default" });
@@ -43,6 +50,15 @@ const defaultFurniture = {
   background: "background-home", button: "button-home",
 };
 const categorySamples: Record<Category, string> = { ...defaultFurniture, plant: "plant-basic", ornament: "light-basic" };
+const wallpapers = new Map([
+  ["wall-basic", basicWallpaper],
+  ["wall-rose", flowerWallpaper],
+  ["wall-forest", greenWallpaper],
+  ["wall-mint-wallpaper", mintWallpaper],
+  ["wall-purple", purpleWallpaper],
+  ["wall-rainbow", rainbowWallpaper],
+  ["wall-skyblue", skyblueWallpaper],
+]);
 function placedFurniture(room: BookkuData["room"], category: Category) {
   if (category === "plant" || category === "ornament") return room[category];
   return room[category] ?? defaultFurniture[category];
@@ -101,7 +117,7 @@ function getPositionBounds(frame: HTMLDivElement, art: Element | null, start: Fu
 }
 
 function catalogImage(id?: string) {
-  return id ? catalogImages[`./assets/bookku/decorate/catalog/${id}.webp`] : undefined;
+  return id ? wallpapers.get(id) ?? catalogImages[`./assets/bookku/decorate/catalog/${id}.webp`] : undefined;
 }
 
 function furnitureImage(id: string) {
@@ -117,7 +133,7 @@ function furnitureImage(id: string) {
 function roomArt(room: Partial<Record<Category, string>>, positions?: BookkuData["roomPositions"]) {
   const styles: Record<string, string> = {};
   for (const category of ["wall", "background", "button"] as const) {
-    const id = room[category];
+    const id = category === "wall" ? placedFurniture(room, category) : room[category];
     const image = catalogImage(id);
     if (image) styles[`--selected-${category}-art`] = `url("${image}")`;
     if (image && category === "button" && id !== "button-home") styles["--reading-button-art"] = `url("${image}")`;
@@ -151,9 +167,11 @@ function RoomTrim({ room, hidden, showDefaults = false }: {
 }
 const spineHues = [0, 30, 55, 115, 145, 175, 205, 230, 255, 320, null, 285];
 const spineFilters = spineHues.map((hue) => hue === null
-  ? "grayscale(1) brightness(1.14)"
-  : `hue-rotate(${hue}deg) saturate(.85) brightness(1.18)`);
-const spinesPerRow = 6;
+  ? "grayscale(1) brightness(1.04)"
+  : `hue-rotate(${hue}deg) saturate(.55) brightness(1.04)`);
+const spineRowsPerShelf = 3;
+// The shelf is 90.5cqi wide at scale .9, with 12% insets on both sides.
+const spineRowWidth = 90.5 / .9 * .76;
 
 export function Coin({ value }: { value: number }) {
   return <span className="bk-coin"><img src={coinIcon} alt="보유 코인" /><strong>{value.toLocaleString("ko-KR")}</strong></span>;
@@ -185,6 +203,7 @@ export function CafeRoom({ draftRoom, hidden, interactive = true, showBooks = tr
   return <section className="bk-cafe bk-wall-pattern" aria-label={homeShelf === undefined ? "북카페 책장" : undefined}
     data-hide-wall={hiddenCategories.includes("wall") || undefined}
     data-hide-background={hiddenCategories.includes("background") || undefined}
+    data-room-background={room.background || undefined}
     style={{ ...roomArt(room), "--wall-color": wallColor } as CSSProperties}
     onTouchStart={(event) => { const touch = event.touches[0]; if (touch) start.current = { x: touch.clientX, y: touch.clientY }; }}
     onTouchEnd={(event) => {
@@ -240,22 +259,40 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
   const hidden = data.roomHidden ?? [];
   const [page, setPage] = useState(0);
   const swipe = useRef<{ x: number; y: number } | null>(null);
-  const booksById = new Map(data.books.filter((book) => book.current_page >= book.total_pages).map((book) => [book.id, book]));
-  const recentIds = new Set([...data.records.map((record) => record.book_id), ...booksById.keys()]);
-  const books = Array.from(recentIds).flatMap((id) => {
-    const book = booksById.get(id);
-    return book ? [book] : [];
-  });
-  const spinesPerPage = spinesPerRow * 3;
-  const shelfPages = Math.max(1, Math.ceil(books.length / spinesPerPage));
-  const pages = shelfPages + 1;
-  const current = Math.min(page, shelfPages);
+  const completedBooks = data.books.filter((book) => book.current_page >= book.total_pages);
+  const booksById = new Map(completedBooks.map((book) => [book.id, book]));
+  const completionIds = new Set<string>();
+  // Reading records arrive newest first. Keep each book's first completion.
+  for (const record of data.records.slice().reverse()) {
+    const book = booksById.get(record.book_id);
+    if (book && record.last_page !== null && record.last_page >= book.total_pages) completionIds.add(book.id);
+  }
+  // Fall back to registration order for books without a completion record.
+  const booksWithoutCompletion = completedBooks.filter((book) => !completionIds.has(book.id))
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const books = [...booksWithoutCompletion, ...Array.from(completionIds, (id) => booksById.get(id)!)];
+  const rows: { book: (typeof books)[number]; width: number }[][] = [[]];
+  let remainingWidth = 100;
+  for (const book of books) {
+    const width = (6 + 5 * Math.min(book.total_pages / 600, 1)) / spineRowWidth * 100;
+    if (width > remainingWidth) {
+      rows.push([]);
+      remainingWidth = 100;
+    }
+    rows[rows.length - 1].push({ book, width });
+    remainingWidth -= width;
+  }
+  const shelfPages = Math.max(2, Math.ceil(rows.length / spineRowsPerShelf));
+  // Odd-numbered shelves extend right and even-numbered shelves extend left.
+  const leftmostPage = -Math.floor(shelfPages / 2);
+  const rightmostPage = Math.ceil(shelfPages / 2);
+  const current = Math.max(leftmostPage, Math.min(page, rightmostPage));
   const isDisplay = current === 0;
+  const shelfNumber = current < 0 ? -2 * current : 2 * current - 1;
   const shelfVisible = !hidden.includes("shelf");
-  const turn = (direction: number) => setPage((current + direction + pages) % pages);
-  const visibleBooks = isDisplay ? [] : books.slice((current - 1) * spinesPerPage, current * spinesPerPage);
-  const spineRows = Array.from({ length: 3 }, (_, index) =>
-    visibleBooks.slice(index * spinesPerRow, (index + 1) * spinesPerRow));
+  const turn = (direction: number) => setPage(Math.max(leftmostPage, Math.min(rightmostPage, current + direction)));
+  const firstRow = (shelfNumber - 1) * spineRowsPerShelf;
+  const spineRows = Array.from({ length: spineRowsPerShelf }, (_, index) => rows[firstRow + index] ?? []);
 
   return <section className="bk-home-room bk-room-scene bk-room-interior" aria-label="북카페 책장"
     style={{ "--wall-color": data.furniture.find((item) => item.id === (data.room.wall ?? defaultFurniture.wall))?.color } as CSSProperties}
@@ -288,6 +325,8 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
                 <Link className="bk-home-add bk-book-rest bk-home-featured-book" to={`/books/${book.id}`}
                   state={{ bookStoryFrom: "/" }} aria-label={`${book.title}, ${bookPercent(book)}% 읽음`}>
                   <BookCover book={book} hideTitle />
+                  {storyRecommendationText(book) && <span className="bk-home-featured-ribbon"
+                    data-ribbon={storyRibbonColor(book)} aria-hidden="true" />}
                 </Link>
                 <button className="bk-home-book-edit" type="button" onClick={() => onPick(slot)} aria-label={`${book.title} 수정하기`}>
                   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -304,13 +343,14 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
         </div>)}
       </> : spineRows.map((row, rowIndex) => <div className="bk-home-spine-row" data-rail={rowIndex + 1} key={rowIndex}
         role="group" aria-label={`완독 책장 ${rowIndex + 1}단`}>
-        {row.map((book) => {
+        {row.map(({ book, width }) => {
           const colorIndex = hashText(book.id) % spineFilters.length;
           return <Link className="bk-home-spine" key={book.id} to={`/books/${book.id}`} state={{ bookStoryFrom: "/" }} title={book.title}
             style={{
-              width: `${6 + 5 * Math.min(book.total_pages / 600, 1)}cqi`,
+              width: `${width}%`,
               "--spine-filter": spineFilters[colorIndex],
             } as CSSProperties}>
+            <BookCover book={book} spine />
             <span>{book.title}</span>
           </Link>;
         })}
@@ -327,15 +367,15 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
         </svg>
         지난 전시
       </button>}
-      {!isDisplay && books.length === 0 && <p className="bk-home-shelf-empty">끝까지 읽은 책이 여기에 꽂혀요.</p>}
+      {!isDisplay && spineRows[0].length === 0 && <p className="bk-home-shelf-empty">끝까지 읽은 책이 여기에 꽂혀요.</p>}
       <div className="bk-home-pager">
-        <button className="bk-round" type="button" onClick={() => turn(-1)} aria-label="이전 책장" />
-        <button className="bk-round" type="button" onClick={() => turn(1)} aria-label="다음 책장" />
+        <button className="bk-round" type="button" hidden={current === leftmostPage} onClick={() => turn(-1)} aria-label="왼쪽 책장" />
+        <button className="bk-round" type="button" hidden={current === rightmostPage} onClick={() => turn(1)} aria-label="오른쪽 책장" />
       </div>
     </>} />
     {!hidden.includes("button") && <Link className="bk-room-reading-button bk-reading-button" to="/record" state={{ fromCafe: true }}><ReadingButtonContent /></Link>}
     {shelfVisible && <span className={isDisplay ? "sr-only" : "bk-home-page-status"} aria-live="polite">
-      {isDisplay ? "추천 책장" : `완독 책장 · ${current}/${shelfPages}`}
+      {isDisplay ? "추천 책장" : `완독책장 ${shelfNumber}/${shelfPages}`}
     </span>}
   </section>;
 }
@@ -710,7 +750,7 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
     <div className="bk-cafe-greeting bk-shop-greeting">
       <img className="bk-counter" src={counter} alt="" />
       <Link className="bk-shop-greeting-message" to="/">
-        내 북카페로 <span aria-hidden="true">→</span>
+        내 북카페로 GO!
       </Link>
       <span className="bk-coin"><img src={coinIcon} alt="보유 코인" /><strong>{data.coins.toLocaleString("ko-KR")}</strong></span>
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
-import { coinLabels, hasReflection, localDay, summarize, useBookku } from "./bookku-data";
+import { coinLabels, hasReflection, localDay, shiftMonth, summarize, useBookku } from "./bookku-data";
 import { ReadingCard } from "./Books";
 import { FurnitureArt } from "./Cafe";
 import { Overlay } from "./Overlay";
@@ -13,12 +13,6 @@ import sprout from "./assets/bookku/stickers/sprout.webp";
 import journalIcon from "./assets/bookku/home-icon-journal.webp";
 import openBook from "./assets/bookku/stat-icon-open-book.webp";
 import pencil from "./assets/bookku/home-icon-pencil.webp";
-
-function shiftMonth(month: string, offset: number) {
-  const next = new Date(month + "-01T00:00:00Z");
-  next.setUTCMonth(next.getUTCMonth() + offset);
-  return next.toISOString().slice(0, 7);
-}
 
 export function Journal() {
   const { data } = useBookku();

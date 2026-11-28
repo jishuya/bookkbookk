@@ -66,6 +66,12 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     const duplicateBook = await post("/bookku/books", { ...bookBody, id: randomUUID() }, owner);
     assert.equal(duplicateBook.status, 200);
     assert.equal((await duplicateBook.json()).id, book);
+    assert.equal((await post("/bookku/ratings", { book, rating: 4 }, other)).status, 404);
+    assert.equal((await post("/bookku/ratings", { book, rating: 6 }, owner)).status, 400);
+    assert.equal((await post("/bookku/ratings", { book, rating: 4 }, owner)).status, 204);
+    assert.equal((await (await get("/bookku", owner)).json()).books[0].rating, 4);
+    assert.equal((await post("/bookku/ratings", { book, rating: 0 }, owner)).status, 204);
+    assert.equal((await (await get("/bookku", owner)).json()).books[0].rating, 0);
     assert.equal((await post("/bookku/favorites", { book, favorite: true }, other)).status, 404);
     assert.equal((await post("/bookku/favorites", { book, favorite: true }, owner)).status, 204);
     let data = await (await get("/bookku", owner)).json();
@@ -77,6 +83,9 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     }
     assert.equal(data.books.length, 1);
     assert.equal(data.books[0].favorite, true);
+    assert.equal((await post("/bookku/favorites", { book, favorite: false }, owner)).status, 204);
+    const afterUnlike = await (await get("/bookku", owner)).json();
+    assert.equal(afterUnlike.books[0].favorite, false);
     assert.equal(data.books[0].isbn, bookBody.isbn);
     for (const id of [
       "decor-basic", "decor-green-bear", "decor-mint-bear", "decor-pink-checkered",
@@ -96,10 +105,18 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     const awarded = await Promise.all(readResults.map((response) => response.json()));
     assert.deepEqual(awarded.map(({ rewards }) => rewards.length).sort(), [0, 3]);
     assert(awarded.every(({ coins }) => coins === 16));
-    const last = { id: randomUUID(), book, lastPage: 50 };
+    const readingSchedule = { startedOn: "2026-11-20", endedOn: "2026-11-27" };
+    const last = { id: randomUUID(), book, lastPage: 50, readingSchedule };
+    assert.equal((await post("/bookku/records", {
+      ...last, readingSchedule: { ...readingSchedule, endedOn: "2026-11-19" },
+    }, owner)).status, 400);
     const completion = await post("/bookku/records", last, owner);
     assert.equal(completion.status, 200, completion.ok ? undefined : await completion.text());
     assert.equal((await completion.json()).coins, 30);
+    const updatedEnd = "2026-11-28";
+    assert.equal((await post("/bookku/records", {
+      ...last, id: randomUUID(), readingSchedule: { ...readingSchedule, endedOn: updatedEnd },
+    }, owner)).status, 200);
     assert.equal((await post("/bookku/records", { ...reading, edit: true, lastPage: 12, photo: null }, owner)).status, 200);
     assert.equal((await post("/bookku/records", { id: randomUUID(), book, text: "감상만" }, owner)).status, 200);
     data = await (await get("/bookku", owner)).json();
@@ -107,8 +124,16 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal(data.earnedDays, 1);
     assert.deepEqual(data.attendanceDays, [data.records[0].day]);
     assert.equal(data.books[0].current_page, 50);
+    assert.equal(data.books[0].reading_started_on, readingSchedule.startedOn);
+    assert.equal(data.books[0].reading_ended_on, updatedEnd);
     assert.deepEqual(data.records.map((entry: { pages_read: number }) => entry.pages_read), [0, 38, 12]);
     assert.equal(data.records[2].photo_id, null);
+    assert.equal((await post("/bookku/records", { id: record, book, lastPage: 12, edit: true,
+      readingSchedule: { ...readingSchedule, endedOn: updatedEnd } }, owner)).status, 200);
+    const pageOnlyEdit = (await (await get("/bookku", owner)).json()).records.find((entry: { id: string }) => entry.id === record);
+    assert.equal(pageOnlyEdit.text, reading.text);
+    assert.equal(pageOnlyEdit.mood, reading.mood);
+    assert.equal(pageOnlyEdit.drawing_id, data.records[2].drawing_id);
     const quoteRecord = { id: randomUUID(), book };
     assert.equal((await post("/bookku/records", { ...quoteRecord, quote: "  별빛이 길을 비췄다.  " }, owner)).status, 200);
     assert.equal((await post("/bookku/records", { ...quoteRecord, edit: true, text: "그 장면이 기억에 남았어요." }, owner)).status, 200);
@@ -136,7 +161,22 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     const growth = await (await get("/bookku", other)).json();
     assert.deepEqual(growth.growth, { stage: 1, reflectionDays: 1 });
     assert.equal(growth.coinHistory.filter((entry: { kind: string }) => entry.kind === "pages").length, 2);
+    const storyRecommendation = "책 이야기에서 입력한 추천사";
+    const storyBody = { book, recommendation: storyRecommendation, rating: 5 };
+    assert.equal((await post("/bookku/story-recommendation", storyBody, owner)).status, 404);
     assert.equal((await post("/bookku/featured", { slot: 2, book }, owner)).status, 204);
+    assert.equal((await post("/bookku/story-recommendation", storyBody, other)).status, 404);
+    assert.equal((await post("/bookku/story-recommendation", { ...storyBody, recommendation: "가".repeat(241) }, owner)).status, 400);
+    assert.equal((await post("/bookku/story-recommendation", { ...storyBody, rating: 6 }, owner)).status, 400);
+    const beforeRecommendation = (await (await get("/bookku", owner)).json()).books[0];
+    assert.equal(beforeRecommendation.story_recommendation, null);
+    assert.equal(beforeRecommendation.rating, 0);
+    assert.equal((await post("/bookku/story-recommendation", { book, recommendation: storyRecommendation }, owner)).status, 204);
+    const textOnlyRecommendation = (await (await get("/bookku", owner)).json()).books[0];
+    assert.equal(textOnlyRecommendation.story_recommendation, storyRecommendation);
+    assert.equal(textOnlyRecommendation.rating, 0);
+    assert.ok([0, 1, 2, 3].includes(textOnlyRecommendation.story_ribbon));
+    assert.equal((await post("/bookku/story-recommendation", storyBody, owner)).status, 204);
     const reason = "별빛이 길을 알려주는 장면이 좋아요.";
     assert.equal((await post("/bookku/featured/reason", { book, reason }, other)).status, 404);
     assert.equal((await post("/bookku/featured/reason", { book, reason }, owner)).status, 204);
@@ -144,6 +184,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/featured", { slot: 2, book }, owner)).status, 204);
     assert.deepEqual((await (await get("/bookku/exhibitions", owner)).json()).exhibitions, []);
     assert.equal((await post("/bookku/featured", { slot: 2, book: null }, owner)).status, 204);
+    assert.equal((await post("/bookku/story-recommendation", storyBody, owner)).status, 404);
     assert.equal((await post("/bookku/featured/reason", { book, reason }, owner)).status, 404);
     const archived = await (await get("/bookku/exhibitions", owner)).json();
     assert.deepEqual(archived.exhibitions[0].books, [{ title: bookBody.title, author: bookBody.author, reason }]);
@@ -151,6 +192,12 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/featured", { slot: 6, book }, owner)).status, 204);
     assert.equal((await post("/bookku/featured", { slot: 7, book }, owner)).status, 400);
     assert.equal((await (await get("/bookku", owner)).json()).books[0].featured_reason, "");
+    const recommended = (await (await get("/bookku", owner)).json()).books[0];
+    assert.equal(recommended.story_recommendation, storyRecommendation);
+    assert.equal(recommended.rating, 5);
+    assert.equal(recommended.story_ribbon, textOnlyRecommendation.story_ribbon);
+    assert.equal((await post("/bookku/story-recommendation", { book, recommendation: "", rating: 0 }, owner)).status, 204);
+    assert.equal((await (await get("/bookku", owner)).json()).books[0].story_ribbon, null);
     assert.equal((await post("/bookku/furniture/buy", { item: "shelf-pink" }, owner)).status, 409);
     await pool.query(`INSERT INTO attendance_rewards (user_id, day)
       SELECT $1, current_date - n FROM generate_series(1, 20) AS n`, [user.id]);
@@ -196,6 +243,23 @@ test("verified account, reading transactions, media isolation, furniture, and mi
       item: "table-basic", position: { x: 5, y: -2, scale: 2 },
     }, owner)).status, 400);
     assert.equal(data.coins, 50);
+
+    const removal = { book, id: record };
+    assert.equal((await post("/bookku/records/remove-reflection", removal, other)).status, 404);
+    const withReflection = (await (await get("/bookku", owner)).json()).records;
+    const attachment = withReflection.find((entry: { id: string }) => entry.id === record).drawing_id;
+    assert.equal((await post("/bookku/records/remove-reflection", removal, owner)).status, 204);
+    const preserved = (await (await get("/bookku", owner)).json()).records.find((entry: { id: string }) => entry.id === record);
+    assert.equal(preserved.last_page, 12);
+    assert.equal(preserved.text, "");
+    assert.equal(preserved.drawing_id, null);
+    assert.equal((await get("/bookku/images/" + attachment, owner)).status, 404);
+    assert.equal((await post("/bookku/records/remove-reflection", { book, id: quoteRecord.id }, owner)).status, 204);
+    const afterRemoval = (await (await get("/bookku", owner)).json()).records;
+    assert(!afterRemoval.some((entry: { id: string }) => entry.id === quoteRecord.id));
+    assert.equal((await post("/bookku/records", { id: last.id, book, lastPage: 48, edit: true }, owner)).status, 200);
+    const corrected = (await (await get("/bookku", owner)).json()).books.find((entry: { id: string }) => entry.id === book);
+    assert.equal(corrected.current_page, 48);
 
     const subscription = { endpoint, keys: { p256dh: key, auth: randomBytes(16).toString("base64url") } };
     assert.equal((await post("/push/subscribe", subscription, owner)).status, 204);

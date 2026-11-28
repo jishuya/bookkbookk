@@ -9,9 +9,14 @@ export type Book = {
   cover_url?: string | null;
   isbn?: string | null;
   favorite?: boolean;
+  rating?: number;
   cover_id: string | null;
   featured_slot: number | null;
   featured_reason?: string;
+  story_recommendation?: string | null;
+  story_ribbon?: number | null;
+  reading_started_on?: string | null;
+  reading_ended_on?: string | null;
   created_at: string;
 };
 
@@ -88,6 +93,16 @@ export function useBookku() {
   const value = useContext(BookkuContext);
   if (!value) throw new Error("독서 데이터를 불러오지 못했어요.");
   return value;
+}
+
+export function findReflectionTags(text = "") {
+  return [...new Set(text.match(/#[\p{L}\p{M}\p{N}_]+/gu) ?? [])];
+}
+
+export function shiftMonth(month: string, offset: number) {
+  const next = new Date(month + "-01T00:00:00Z");
+  next.setUTCMonth(next.getUTCMonth() + offset);
+  return next.toISOString().slice(0, 7);
 }
 
 export function localDay(date = new Date()) {

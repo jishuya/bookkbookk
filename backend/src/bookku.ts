@@ -165,7 +165,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const book = id(request.body?.id);
     const title = string(request.body?.title, 150, true);
     const author = string(request.body?.author ?? "", 100);
-    const pages = integer(request.body?.pages, 1, 100000);
+    const pages = request.body?.pages == null ? null : integer(request.body.pages, 1, 100000);
     const coverUrl = bookCoverUrl(request.body?.coverUrl);
     const isbn = (request.body?.isbn == null ? "" : string(request.body.isbn, 30)).replace(/[\s-]/g, "").toUpperCase();
     if (isbn && !/^(?:\d{9}[0-9X]|\d{13})$/.test(isbn)) invalid("ISBN을 확인해 주세요.");
@@ -181,6 +181,24 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
       return book;
     });
     response.status(savedBook === book ? 201 : 200).json({ id: savedBook });
+  });
+
+  router.post("/books/remove", async (request, response) => {
+    const owner = response.locals.user.id;
+    const book = id(request.body?.book);
+    await transaction(pool, owner, async (db) => {
+      const { rows: [ownedBook] } = await db.query(
+        "SELECT cover_id FROM books WHERE id = $1 AND user_id = $2", [book, owner],
+      );
+      if (!ownedBook) missing();
+      const { rows: attachments } = await db.query(
+        "SELECT photo_id, drawing_id FROM reading_records WHERE book_id = $1 AND user_id = $2", [book, owner],
+      );
+      await db.query("DELETE FROM books WHERE id = $1 AND user_id = $2", [book, owner]);
+      const images = [ownedBook.cover_id, ...attachments.flatMap(({ photo_id, drawing_id }) => [photo_id, drawing_id])].filter(Boolean);
+      if (images.length) await db.query("DELETE FROM images WHERE user_id = $1 AND id = ANY($2::uuid[])", [owner, images]);
+    });
+    response.status(204).end();
   });
 
   router.post("/records", async (request, response) => {
@@ -207,15 +225,19 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
         COALESCE((SELECT max(last_page) FROM reading_records WHERE book_id = $1), 0) AS current_page
         FROM books WHERE id = $1 AND user_id = $2`, [book, owner]);
       if (!ownedBook) missing();
-      const lastPage = request.body?.lastPage == null ? null : integer(request.body.lastPage, 1, ownedBook.total_pages);
+      const maximumPage = ownedBook.total_pages ?? 100000;
+      let lastPage = request.body?.lastPage == null ? null : integer(request.body.lastPage, 1, maximumPage);
+      const correctingCompletion = !edit && lastPage !== null &&
+        ownedBook.current_page === ownedBook.total_pages && lastPage < ownedBook.current_page;
       if (lastPage !== null) {
         const { rows: [bounds] } = await db.query(`WITH position AS (SELECT created_at FROM reading_records WHERE id = $2 AND book_id = $1)
-          SELECT max(last_page) FILTER (WHERE NOT $3::boolean OR (created_at, id) < ((SELECT created_at FROM position), $2)) AS previous,
+          SELECT max(last_page) FILTER (WHERE (NOT $3::boolean OR (created_at, id) < ((SELECT created_at FROM position), $2))
+            AND (NOT $4::boolean OR last_page < $5)) AS previous,
           min(last_page) FILTER (WHERE $3::boolean AND (created_at, id) > ((SELECT created_at FROM position), $2)) AS following
-          FROM reading_records WHERE book_id = $1 AND id <> $2`, [book, record, edit]);
-        if (lastPage < (bounds.previous ?? 1) || lastPage > (bounds.following ?? ownedBook.total_pages)) invalid("앞뒤 기록 사이의 쪽수를 입력해 주세요.");
+          FROM reading_records WHERE book_id = $1 AND id <> $2`, [book, record, edit, correctingCompletion, ownedBook.total_pages]);
+        if (lastPage < (bounds.previous ?? 1) || lastPage > (bounds.following ?? maximumPage)) invalid("앞뒤 기록 사이의 쪽수를 입력해 주세요.");
       }
-      const newlyCompleted = lastPage === ownedBook.total_pages && ownedBook.current_page < ownedBook.total_pages;
+      const newlyCompleted = lastPage !== null && lastPage === ownedBook.total_pages && ownedBook.current_page < ownedBook.total_pages;
       if (started && ended) {
         await db.query("UPDATE books SET reading_started_on = $2, reading_ended_on = $3 WHERE id = $1", [book, started, ended]);
         if (!edit && (lastPage ?? 0) === ownedBook.current_page && !note && !quote && !mood &&
@@ -229,7 +251,14 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
       const photo = request.body?.photo === undefined ? existing?.photo_id ?? null : await attach(db, owner, request.body.photo);
       const previousStage = existing ? (await growth(db, owner, (await balance(db, owner)).earnedDays)).stage : 0;
       const savedQuote = quote ?? existing?.quote ?? "";
-      if (lastPage === null && !note && !savedQuote && !mood && !drawing && !photo) invalid("쪽수나 감상을 남겨 주세요.");
+      const hasContent = note || savedQuote || mood || drawing || photo;
+      if (correctingCompletion) {
+        await db.query("UPDATE reading_records SET last_page = $2 WHERE book_id = $1 AND last_page = $3",
+          [book, lastPage, ownedBook.total_pages]);
+        if (!hasContent) return { rewards: [], ...(await balance(db, owner)) };
+        lastPage = null;
+      }
+      if (lastPage === null && !hasContent) invalid("쪽수나 감상을 남겨 주세요.");
       if (existing) {
         await db.query("UPDATE reading_records SET last_page = $2, text = $3, mood = $4, drawing_id = $5, photo_id = $6, quote = $7 WHERE id = $1",
           [record, lastPage, note, mood, drawing, photo, savedQuote]);

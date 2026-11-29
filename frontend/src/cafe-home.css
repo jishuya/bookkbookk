@@ -370,6 +370,7 @@
   border-radius: 1cqi;
   object-fit: cover;
 }
+.bk-home-spine-sample { object-fit: fill; }
 .bk-home-spine:has(.bk-home-spine-cover)::after {
   content: "";
   position: absolute;

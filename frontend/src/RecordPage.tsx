@@ -1,10 +1,11 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { type Book, type Reading, type RecordSaveResult, coinLabels, imageUrl, preparePhoto, useBookku } from "./bookku-data";
+import { type Book, type Reading, type RecordSaveResult, coinLabels, imageUrl, maximumBookPages, preparePhoto, useBookku } from "./bookku-data";
 import { bookReadingDates, BookCover, MissingBook, StoryPageEntry, type ReadingSchedule } from "./Books";
 import { Drawing } from "./Drawing";
 import { useFeedback } from "./feedback";
 import { Overlay } from "./Overlay";
+import { MediaCarousel } from "./MediaCarousel";
 import bookIcon from "../../screen/icon/book2.png";
 import cameraIcon from "../../screen/icon/camera.png";
 import clipIcon from "../../screen/icon/clip.png";
@@ -74,12 +75,15 @@ export function RecordPage() {
   const hasPage = (item: Reading) => item.book_id === book.id && item.last_page !== null;
   const previous = record ? data.records.slice(recordIndex + 1).find(hasPage)?.last_page ?? 0 : book.current_page;
   const following = record ? data.records.slice(0, recordIndex).reverse().find(hasPage)?.last_page : null;
-  return <Editor key={record?.id ?? book.id} book={book} record={record} previous={previous}
-    lastAllowedPage={following ?? book.total_pages} mode={query.get("mode")} />;
+  const priorPage = !record && book.current_page === book.total_pages
+    ? data.records.find((item) => hasPage(item) && item.last_page !== book.total_pages)?.last_page ?? 0
+    : previous;
+  return <Editor key={record?.id ?? book.id} book={book} record={record} previous={previous} minimumPage={priorPage}
+    lastAllowedPage={following ?? book.total_pages ?? maximumBookPages} mode={query.get("mode")} />;
 }
 
-function Editor({ book, record, previous, lastAllowedPage, mode }: {
-  book: Book; record?: Reading; previous: number; lastAllowedPage: number; mode: string | null;
+function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: {
+  book: Book; record?: Reading; previous: number; minimumPage: number; lastAllowedPage: number; mode: string | null;
 }) {
   const { data, save } = useBookku();
   const { toast } = useFeedback();
@@ -140,7 +144,7 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
     }
   }
 
-  const firstAllowedPage = Math.max(1, previous);
+  const firstAllowedPage = Math.max(1, minimumPage);
   const enteredPage = /^[0-9]+$/u.test(page) ? Number(page) : NaN;
   const previewPage = Math.min(lastAllowedPage, page
     ? Math.max(firstAllowedPage, Number.isSafeInteger(enteredPage) ? enteredPage : previous)
@@ -150,7 +154,7 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
     <div className="bk-review-book-details">
       <div className="bk-review-book-title">
         <strong>{book.title}</strong>
-        <span>{book.current_page === book.total_pages ? "완독" : "읽는 중"}</span>
+        <span>{(record ? book.current_page : previewPage) === book.total_pages ? "완독" : "읽는 중"}</span>
       </div>
       {book.author && <p>{book.author} 저</p>}
       <p className="bk-review-book-prompt"><img className="bk-review-icon" src={starIcon} alt="" /> 책을 읽고 어떤 생각이 들었나요?</p>
@@ -188,18 +192,19 @@ function Editor({ book, record, previous, lastAllowedPage, mode }: {
         </button>
       </div>
       <div className="bk-review-entry">
-        {(photoSource || drawingSource) && <div className="bk-review-attachments">
-          {photoSource && <figure>
+        {(photoSource || drawingSource) && <MediaCarousel trackClassName="bk-review-attachments"
+          key={`${Boolean(photoSource)}-${Boolean(drawingSource)}`} slides={[
+          ...(photoSource ? [{ label: "사진", content: <figure>
             <img src={photoSource} alt="첨부 사진" />
             <button type="button" aria-label="사진 지우기" disabled={uploading || saving} onClick={() => setPhoto(null)}>×</button>
-          </figure>}
-          {drawingSource && <figure>
+          </figure> }] : []),
+          ...(drawingSource ? [{ label: "그림", content: <figure>
             <img src={drawingSource} alt="첨부 그림" />
             <button type="button" aria-label="그림 편집" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>
               <img className="bk-review-icon" src={pencilIcon} alt="" />
             </button>
-          </figure>}
-        </div>}
+          </figure> }] : []),
+        ]} />}
         <div className="bk-review-paper">
           <textarea autoFocus={mode === "reflection"} aria-label="책을 읽고 어떤 느낌이 들었나요?" value={text} onChange={(event) => setText(event.target.value)}
             maxLength={6000} rows={4} placeholder="오늘의 이야기를 남겨 봐요. #책추천처럼 해시태그를 쓸 수 있어요." />

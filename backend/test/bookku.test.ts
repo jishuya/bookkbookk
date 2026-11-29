@@ -244,6 +244,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     }, owner)).status, 400);
     assert.equal(data.coins, 50);
 
+    assert.equal((await post("/bookku/books/remove", { book }, other)).status, 404);
     const removal = { book, id: record };
     assert.equal((await post("/bookku/records/remove-reflection", removal, other)).status, 404);
     const withReflection = (await (await get("/bookku", owner)).json()).records;
@@ -260,6 +261,43 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/records", { id: last.id, book, lastPage: 48, edit: true }, owner)).status, 200);
     const corrected = (await (await get("/bookku", owner)).json()).books.find((entry: { id: string }) => entry.id === book);
     assert.equal(corrected.current_page, 48);
+
+    const completedAgain = { id: randomUUID(), book, lastPage: 50, text: "마지막 장 감상" };
+    const duplicateCompletion = { ...completedAgain, id: randomUUID(), text: "완독 뒤에 남긴 감상" };
+    assert.equal((await post("/bookku/records", completedAgain, owner)).status, 200);
+    assert.equal((await post("/bookku/records", duplicateCompletion, owner)).status, 200);
+    const correction = { id: randomUUID(), book, lastPage: 49, text: "쪽수를 바로잡았어요." };
+    assert.equal((await post("/bookku/records", correction, owner)).status, 200);
+    const correctedCompletion = await (await get("/bookku", owner)).json();
+    assert.equal(correctedCompletion.books.find((entry: { id: string }) => entry.id === book).current_page, 49);
+    for (const original of [completedAgain, duplicateCompletion]) {
+      const entry = correctedCompletion.records.find((item: { id: string }) => item.id === original.id);
+      assert.equal(entry.last_page, 49);
+      assert.equal(entry.text, original.text);
+    }
+    const correctionNote = correctedCompletion.records.find((entry: { id: string }) => entry.id === correction.id);
+    assert.equal(correctionNote.last_page, null);
+    assert.equal(correctionNote.text, correction.text);
+
+    const savedCover = correctedCompletion.books.find((entry: { id: string }) => entry.id === book).cover_id;
+    const deletionNote = { id: randomUUID(), book, text: "삭제될 기록", photo: pixel };
+    assert.equal((await post("/bookku/records", deletionNote, owner)).status, 200);
+    const beforeDeletion = await (await get("/bookku", owner)).json();
+    const savedPhoto = beforeDeletion.records.find((entry: { id: string }) => entry.id === deletionNote.id).photo_id;
+    assert.equal((await post("/bookku/books/remove", { book }, owner)).status, 204);
+    const afterDeletion = await (await get("/bookku", owner)).json();
+    assert(!afterDeletion.books.some((entry: { id: string }) => entry.id === book));
+    assert(!afterDeletion.records.some((entry: { book_id: string }) => entry.book_id === book));
+    assert.equal((await get("/bookku/images/" + savedCover, owner)).status, 404);
+    assert.equal((await get("/bookku/images/" + savedPhoto, owner)).status, 404);
+
+    const bookWithoutPages = randomUUID();
+    assert.equal((await post("/bookku/books", { id: bookWithoutPages, title: "쪽수 없는 책", pages: null }, owner)).status, 201);
+    assert.equal((await post("/bookku/records", { id: randomUUID(), book: bookWithoutPages, lastPage: 12 }, owner)).status, 200);
+    const booksAfterReading = (await (await get("/bookku", owner)).json()).books;
+    const bookAfterReading = booksAfterReading.find((entry: { id: string }) => entry.id === bookWithoutPages);
+    assert.equal(bookAfterReading.total_pages, null);
+    assert.equal(bookAfterReading.current_page, 12);
 
     const subscription = { endpoint, keys: { p256dh: key, auth: randomBytes(16).toString("base64url") } };
     assert.equal((await post("/push/subscribe", subscription, owner)).status, 204);

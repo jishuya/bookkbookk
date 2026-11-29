@@ -109,9 +109,9 @@ export function MyPage() {
     </Link>
 
     <section className="bk-my-section" aria-labelledby="my-activity">
-      <header><h2 id="my-activity">나의 서재 활동</h2><Link to="/journal?view=all">기록 모아보기</Link></header>
+      <header><h2 id="my-activity">나의 서재 활동</h2><Link to="/journal">날짜별 기록 보기</Link></header>
       <div className="bk-my-activity">
-        <Link className="bk-my-row" to="/journal?view=all">
+        <Link className="bk-my-row" to="/journal">
           <MenuLabel icon={journalPencil} label="내가 쓴 기록" bareIcon value={`${data.records.length.toLocaleString("ko-KR")}개`} />
         </Link>
         {(["favorites", "scraps", "alerts"] as const).map(panelButton)}

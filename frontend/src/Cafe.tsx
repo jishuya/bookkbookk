@@ -225,7 +225,7 @@ export function CafeRoom({ draftRoom, hidden, interactive = true, showBooks = tr
         </div>)}
       </div>}
       {homeShelf ?? <><div className="bk-room-featured">{featured.map((book, index) => <div key={index}>
-        {book && (interactive ? <Link className="bk-room-cover" to={`/books/${book.id}`} state={{ bookStoryFrom: "/" }}><BookCover book={book} /><span className="bk-room-progress">{bookPercent(book)}%</span></Link> : <div className="bk-room-cover"><BookCover book={book} /></div>)}
+        {book && (interactive ? <Link className="bk-room-cover" to={`/books/${book.id}`} state={{ bookStoryFrom: "/" }}><BookCover book={book} />{book.total_pages !== null && <span className="bk-room-progress">{bookPercent(book)}%</span>}</Link> : <div className="bk-room-cover"><BookCover book={book} /></div>)}
       </div>)}</div>
       <div className="bk-spines">{complete.slice(current * 10, (current + 1) * 10).map((book, index) => {
         const spineStyle = { "--spine": ["#8da66b", "#d98174", "#77a7bb", "#e2ac57", "#b28bb7"][index % 5] } as CSSProperties;
@@ -259,13 +259,13 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
   const hidden = data.roomHidden ?? [];
   const [page, setPage] = useState(0);
   const swipe = useRef<{ x: number; y: number } | null>(null);
-  const completedBooks = data.books.filter((book) => book.current_page >= book.total_pages);
+  const completedBooks = data.books.filter((book) => book.total_pages !== null && book.current_page >= book.total_pages);
   const booksById = new Map(completedBooks.map((book) => [book.id, book]));
   const completionIds = new Set<string>();
   // Reading records arrive newest first. Keep each book's first completion.
   for (const record of data.records.slice().reverse()) {
     const book = booksById.get(record.book_id);
-    if (book && record.last_page !== null && record.last_page >= book.total_pages) completionIds.add(book.id);
+    if (book && book.total_pages !== null && record.last_page !== null && record.last_page >= book.total_pages) completionIds.add(book.id);
   }
   // Fall back to registration order for books without a completion record.
   const booksWithoutCompletion = completedBooks.filter((book) => !completionIds.has(book.id))
@@ -274,7 +274,7 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
   const rows: { book: (typeof books)[number]; width: number }[][] = [[]];
   let remainingWidth = 100;
   for (const book of books) {
-    const width = (6 + 5 * Math.min(book.total_pages / 600, 1)) / spineRowWidth * 100;
+    const width = (6 + 5 * Math.min((book.total_pages ?? 0) / 600, 1)) / spineRowWidth * 100;
     if (width > remainingWidth) {
       rows.push([]);
       remainingWidth = 100;
@@ -323,7 +323,7 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
             return <div className="bk-home-slot" key={slot}>
               {book ? <>
                 <Link className="bk-home-add bk-book-rest bk-home-featured-book" to={`/books/${book.id}`}
-                  state={{ bookStoryFrom: "/" }} aria-label={`${book.title}, ${bookPercent(book)}% 읽음`}>
+                  state={{ bookStoryFrom: "/" }} aria-label={book.total_pages === null ? book.title : `${book.title}, ${bookPercent(book)}% 읽음`}>
                   <BookCover book={book} hideTitle />
                   {storyRecommendationText(book) && <span className="bk-home-featured-ribbon"
                     data-ribbon={storyRibbonColor(book)} aria-hidden="true" />}
@@ -350,7 +350,7 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
               width: `${width}%`,
               "--spine-filter": spineFilters[colorIndex],
             } as CSSProperties}>
-            <BookCover book={book} spine />
+            <BookCover book={book} spine sampleWhenMissing />
             <span>{book.title}</span>
           </Link>;
         })}

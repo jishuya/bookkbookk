@@ -13,6 +13,7 @@ import sprout from "./assets/bookku/stickers/sprout.webp";
 import journalIcon from "./assets/bookku/home-icon-journal.webp";
 import openBook from "./assets/bookku/stat-icon-open-book.webp";
 import pencil from "./assets/bookku/home-icon-pencil.webp";
+import coin from "./assets/bookku/home-icon-coin.webp";
 
 export function Journal() {
   const { data } = useBookku();
@@ -30,7 +31,6 @@ export function Journal() {
   const selected = /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && requestedDay >= "0001-01-01" && requestedDay <= today &&
     Number.isFinite(parsedDay.getTime()) && parsedDay.toISOString().slice(0, 10) === requestedDay ? requestedDay : today;
   const month = selected.slice(0, 7);
-  const showAll = query.get("view") === "all";
   const [rewardPreview, setRewardPreview] = useState<number>();
   const { days } = summarize(data);
   const attendance = new Set(data.attendanceDays ?? days);
@@ -52,7 +52,7 @@ export function Journal() {
   const monthCompleted = data.books.filter((book) => book.current_page === book.total_pages &&
     data.records.find((record) => record.book_id === book.id && record.last_page === book.total_pages && record.pages_read > 0)?.day.startsWith(month)).length;
   const monthAttendance = [...attendance].filter((day) => day.startsWith(month)).length;
-  const entries = showAll ? data.records : data.records.filter((record) => record.day === selected);
+  const entries = data.records.filter((record) => record.day === selected);
   const rewards = data.furniture.filter((item) => item.attendance_required > 0)
     .sort((left, right) => left.attendance_required - right.attendance_required);
   const milestones = [...new Set(rewards.map((item) => item.attendance_required))];
@@ -118,10 +118,21 @@ export function Journal() {
           ? <><strong>{selectedPages.toLocaleString("ko-KR")}쪽</strong>을 읽었어요! <img className="bk-journal-icon" src={homeIcons.stats[2]} alt="" /></>
           : dailyPages.has(selected) ? "독서 일기를 남겼어요!" : "남긴 기록이 없어요."}</p>
       </div>
-      {selectedRewards.size > 0 && <p className="bk-card">
-        획득 코인 <strong>+{[...selectedRewards.values()].reduce((sum, value) => sum + value, 0)}</strong>
-        {" · "}{[...selectedRewards].map(([kind, coins]) => `${coinLabels[kind]} +${coins}`).join(" · ")}
-      </p>}
+      {selectedRewards.size > 0 && <section className="bk-journal-coins" aria-labelledby="journal-coins">
+        <div className="bk-journal-coin-total">
+          <img className="bk-journal-icon" src={coin} alt="" />
+          <h3 id="journal-coins">획득 코인</h3>
+          <strong>+{[...selectedRewards.values()].reduce((sum, value) => sum + value, 0)}</strong>
+        </div>
+        <dl>
+          {(Object.keys(coinLabels) as (keyof typeof coinLabels)[]).map((kind) => {
+            const coins = selectedRewards.get(kind) ?? 0;
+            return <div key={kind}>
+              <dt>{coinLabels[kind]}</dt><dd>{coins > 0 ? `+${coins}` : coins}</dd>
+            </div>;
+          })}
+        </dl>
+      </section>}
       {month !== thisMonth && <button type="button" className="bk-chip bk-journal-today" onClick={() => selectDay(today)}>오늘로</button>}
     </section>
     <dl className="bk-journal-panel bk-journal-month-stats">
@@ -155,14 +166,13 @@ export function Journal() {
       {rewards.length > 0 && <p className="bk-journal-reward-note"><img className="bk-journal-icon" src={blossom} alt="" /> 쉬어 가도 모은 선물은 사라지지 않아요! <img className="bk-journal-icon" src={blossom} alt="" /></p>}
     </section>
     <section className="bk-section" aria-labelledby="journal-entries">
-      <div className="bk-journal-entry-heading">
-        <h2 id="journal-entries">{showAll ? "전체 독서 일기" : `${selectedDate} 독서 기록`}</h2>
-        <button type="button" className="bk-chip" aria-pressed={showAll}
-          onClick={() => setQuery(showAll ? { day: selected } : { day: selected, view: "all" }, { replace: true })}>일기 모아보기</button>
-      </div>
+      <h2 id="journal-entries">{selectedDate} 독서 기록</h2>
       {entries.length > 0 ? entries.map((record) => <ReadingCard edit key={record.id} record={record} book={data.books.find((book) => book.id === record.book_id)} />)
-        : <p className="bk-card">남긴 기록이 없어요.</p>}
-      {selected === today && !showAll && <Link className="bk-button bk-journal-prompt-action" to="/record">
+        : <div className="bk-journal-empty">
+          <img className="bk-journal-icon" src={journalIcon} alt="" />
+          <p>이날 남긴 독서 기록이 없어요.</p>
+        </div>}
+      {selected === today && <Link className="bk-button bk-journal-prompt-action" to="/record">
         <img className="bk-journal-icon" src={pencil} alt="" /> 읽은 책 기록하기
       </Link>}
     </section>

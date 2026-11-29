@@ -1,10 +1,12 @@
 import { useContext, createContext } from "react";
 
+export const maximumBookPages = 100000;
+
 export type Book = {
   id: string;
   title: string;
   author: string;
-  total_pages: number;
+  total_pages: number | null;
   current_page: number;
   cover_url?: string | null;
   isbn?: string | null;

@@ -161,7 +161,7 @@ test("separates the home display from the finished-book shelves", async ({ page 
   await expect.poll(() => spineCover.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect(spineCover).toHaveCSS("object-fit", "cover");
   const brokenCoverSpine = spines.filter({ hasText: /^책 5$/ });
-  await expect(brokenCoverSpine.locator(".bk-home-spine-cover")).toHaveCount(0);
+  await expect(brokenCoverSpine.locator(".bk-home-spine-sample")).toHaveAttribute("src", /-spine[^"]*\.webp/);
   await expect(room.locator(".bk-home-shelf-row .bk-book-rest")).toHaveCount(0);
   await expect(room.getByRole("button", { name: "추천 카드" })).toHaveCount(0);
   await expect(room.getByRole("link", { name: "책 1", exact: true })).toBeVisible();
@@ -386,7 +386,9 @@ test("opens the book story over its source and links to the reading form", async
   await page.getByLabel("책을 읽고 어떤 느낌이 들었나요?").fill("#구름빵 장면이 기억에 남아요.");
   await page.getByRole("button", { name: "독서 일기 저장하기" }).click();
   await expect(story.getByText("1편 기록됨")).toBeVisible();
-  await expect(story.locator(".bk-story-reviews > .bk-story-add-review")).toBeVisible();
+  const addReviewOutsideCard = story.locator(".bk-story-reviews > .bk-story-add-review");
+  await expect(addReviewOutsideCard).toBeVisible();
+  await expect(addReviewOutsideCard).toHaveCSS("min-height", "48px");
   await expect(emptyReview).toHaveCount(0);
   await expect(story.getByText("#구름빵 장면이 기억에 남아요.")).toBeVisible();
   await expect(story.getByRole("heading", { name: "독서감상", exact: true })).toBeVisible();
@@ -471,7 +473,16 @@ test("opens the book story over its source and links to the reading form", async
   await expect(recommendationCard.getByText("책방지기 추천")).toBeVisible();
   await expect(recommendationCard.getByText("책방지기의 추천사")).toHaveCount(0);
   await chooseDate("종료일", "2026-11-27");
-  await story.getByRole("button", { name: "완독", exact: true }).click();
+  const completeButton = story.getByRole("button", { name: "완독", exact: true });
+  await completeButton.click();
+  await expect(completeButton).toHaveAttribute("aria-pressed", "true");
+  await expect(story.locator(".bk-story-reading-state")).toHaveText("완독");
+  await story.getByRole("button", { name: "읽은 쪽수 1쪽 줄이기" }).click();
+  await expect(completeButton).toHaveAttribute("aria-pressed", "false");
+  await expect(lastPage).toHaveValue("39");
+  await expect(story.locator(".bk-story-reading-state")).toHaveText("읽는 중");
+  await completeButton.click();
+  await expect(completeButton).toHaveAttribute("aria-pressed", "true");
   await expect(story.locator(".bk-story-reading-state")).toHaveText("완독");
   await expect(story.locator(".bk-detail-cover .bk-story-status")).toHaveText("100%");
   await expect(story.getByText("완독 일정")).toHaveCount(0);
@@ -514,7 +525,7 @@ test("opens the book story over its source and links to the reading form", async
   await page.reload();
   await expect(like).toHaveAttribute("aria-pressed", "false");
   await story.getByRole("button", { name: "감상 메뉴" }).click();
-  const removeReflection = story.getByRole("button", { name: "삭제하기" });
+  const removeReflection = story.getByRole("button", { name: "삭제하기", exact: true });
   await removeReflection.hover();
   await expect(removeReflection).toHaveCSS("background-color", "rgb(240, 218, 196)");
   await removeReflection.click();
@@ -522,7 +533,7 @@ test("opens the book story over its source and links to the reading form", async
   await deleteConfirmation.getByRole("button", { name: "취소", exact: true }).click();
   await expect(story.getByText("1편 기록됨")).toBeVisible();
   await story.getByRole("button", { name: "감상 메뉴" }).click();
-  await story.getByRole("button", { name: "삭제하기" }).click();
+  await story.getByRole("button", { name: "삭제하기", exact: true }).click();
   await deleteConfirmation.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(story.getByText("아직 작성된 독서감상이 없어요")).toBeVisible();
   await expect(emptyReview.getByRole("link", { name: "감상 추가하기" })).toBeVisible();
@@ -564,6 +575,38 @@ test("opens the book story over its source and links to the reading form", async
   await expect(recommendationCard).toHaveCount(0);
 });
 
+test("lowers a completed book's page from the reading form", async ({ page }) => {
+  let currentPage = 40;
+  await page.route("**/api/features", (route) => route.fulfill({ json: { auth: true } }));
+  await page.route("**/api/auth/me", (route) => route.fulfill({
+    json: { user: { id: "reader", email: "reader@example.com", display_name: "Reader", role: "user" } },
+  }));
+  await page.route("**/api/bookku/visit", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/bookku", (route) => route.fulfill({ json: {
+    books: [{ id: "book", title: "달빛 도서관", author: "정민주", total_pages: 40, current_page: currentPage }],
+    records: [
+      { id: "latest", book_id: "book", day: "2026-11-25", last_page: currentPage },
+      { id: "earlier", book_id: "book", day: "2026-11-24", last_page: 20 },
+    ],
+    furniture: [], room: {}, coins: 0, earnedDays: 0,
+  } }));
+  await page.route("**/api/bookku/records", (route) => {
+    currentPage = route.request().postDataJSON().lastPage;
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/record/book");
+  const status = page.locator(".bk-review-book-title span");
+  await expect(status).toHaveText("완독");
+  const pageInput = page.getByRole("textbox", { name: "페이지 마지막으로 읽은 쪽" });
+  await page.getByRole("button", { name: "읽은 쪽수 1쪽 줄이기" }).click();
+  await expect(pageInput).toHaveValue("39");
+  await expect(status).toHaveText("읽는 중");
+  await pageInput.fill("35");
+  await page.getByRole("button", { name: "독서 일기 저장하기" }).click();
+  await expect(page.locator(".bk-story-reading-state")).toHaveText("읽는 중");
+  expect(currentPage).toBe(35);
+});
+
 test("opens a book picker modal and shows bottom navigation on the review page", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 560 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -592,6 +635,13 @@ test("opens a book picker modal and shows bottom navigation on the review page",
   await expect(picker).toHaveCount(0);
   await page.getByRole("link", { name: "오늘도 책 읽기" }).click();
   await expect(picker.getByText("총 2권")).toBeVisible();
+  const addBook = picker.getByRole("button", { name: /새 책 등록하고 기록하기/ });
+  await expect(addBook).toBeVisible();
+  const titleBounds = await picker.getByRole("heading", { name: "오늘 읽은 책 고르기" }).boundingBox();
+  const addBounds = await addBook.boundingBox();
+  const searchBounds = await picker.getByRole("textbox", { name: "책 제목이나 저자 검색" }).boundingBox();
+  expect(addBounds!.y).toBeGreaterThanOrEqual(titleBounds!.y + titleBounds!.height);
+  expect(addBounds!.y + addBounds!.height).toBeLessThanOrEqual(searchBounds!.y);
   const filters = picker.getByRole("group", { name: "독서 상태" });
   await expect.poll(() => filters.evaluate((element) =>
     element.scrollWidth <= element.clientWidth &&
@@ -622,7 +672,7 @@ test("opens a book picker modal and shows bottom navigation on the review page",
   await expect(picker.getByRole("link", { name: /별빛 도서관/ })).toHaveCount(0);
   await picker.getByRole("button", { name: "검색어 지우기" }).click();
   await expect(picker.getByRole("link")).toHaveCount(2);
-  await picker.getByRole("button", { name: /새 책 등록하고 기록하기/ }).click();
+  await addBook.click();
   await expect(page.getByRole("dialog", { name: "새 책 등록하기" })).toBeVisible();
   await page.keyboard.press("Escape");
   await picker.getByRole("link", { name: /달빛 도서관/ }).click();
@@ -705,7 +755,7 @@ test("opens a book picker modal and shows bottom navigation on the review page",
   await page.getByRole("button", { name: "뒤로", exact: true }).click();
   await expect(page).toHaveURL(/\/record$/);
   await expect(picker).toBeVisible();
-  await picker.getByRole("button", { name: "뒤로", exact: true }).click();
+  await picker.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("button", { name: "뒤로", exact: true })).toHaveCount(0);
   await nav.getByRole("link", { name: "기록하기" }).click();
@@ -726,7 +776,7 @@ test("opens a book picker modal and shows bottom navigation on the review page",
 
 test("adds a book in a modal without leaving the bookshelf", async ({ page }) => {
   const user = { id: "reader", email: "reader@example.com", display_name: "Reader", role: "user" };
-  const books: object[] = [];
+  const books: { id: string; title: string; author: string; total_pages: number; current_page: number; cover_id: null }[] = [];
   await page.route("**/api/features", (route) => route.fulfill({ json: { auth: true } }));
   await page.route("**/api/auth/me", (route) => route.fulfill({ json: { user } }));
   await page.route("**/api/bookku/visit", (route) => route.fulfill({ json: {} }));
@@ -735,8 +785,14 @@ test("adds a book in a modal without leaving the bookshelf", async ({ page }) =>
   }));
   await page.route("**/api/bookku/books", (route) => {
     const { id, title, author, pages } = route.request().postDataJSON();
-    books.push({ id, title, author, total_pages: pages, current_page: 0, cover_id: null });
+    books.unshift({ id, title, author, total_pages: pages, current_page: 0, cover_id: null });
     return route.fulfill({ json: {} });
+  });
+
+  await page.route("**/api/bookku/books/remove", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ book: books[0].id });
+    books.shift();
+    await route.fulfill({ status: 204 });
   });
 
   await page.goto("/books");
@@ -750,13 +806,46 @@ test("adds a book in a modal without leaving the bookshelf", async ({ page }) =>
   await expect(dialog).toBeHidden();
   await expect(add).toBeFocused();
 
+  books.push(...Array.from({ length: 20 }, (_, index) => ({
+    id: `shelf-${index}`, title: `등록된 책 ${index + 1}`, author: "", total_pages: 80, current_page: 0, cover_id: null,
+  })));
+  await page.reload();
+  await expect(page.getByRole("group", { name: "책장 페이지 이동" })).toContainText("1 / 3");
+  await expect(add).toBeVisible();
+  await expect(page.locator(".bk-book-grid").getByRole("link")).toHaveCount(8);
+  await expect(page.getByRole("link", { name: "등록된 책 8", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "다음 책장" }).click();
+  await expect(page.getByRole("link", { name: "등록된 책 9", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "이전 책장" }).click();
   await add.click();
+  await expect(dialog).toBeVisible();
   await dialog.getByLabel("책 제목").fill("별빛 도서관");
   await dialog.getByLabel("전체 쪽수").fill("80");
   await dialog.getByRole("button", { name: "책 등록하기" }).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/\/books$/);
-  await expect(page.getByRole("link", { name: /별빛 도서관/ })).toBeVisible();
+  const book = page.getByRole("link", { name: "별빛 도서관" });
+  const cover = book.locator(".bk-cover");
+  await expect(cover).toHaveText("별빛 도서관");
+  await expect.poll(() => cover.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  const fold = (element: Element) => getComputedStyle(element, "::after").backgroundImage;
+  expect(await cover.evaluate(fold)).toMatch(/^linear-gradient/);
+  const coverSrc = await cover.locator("img").getAttribute("src");
+  await book.click();
+  const storyCover = page.getByRole("dialog", { name: "책 이야기" }).locator(".bk-detail-cover .bk-sample-cover");
+  await expect(storyCover.locator("img")).toHaveAttribute("src", coverSrc!);
+  expect(await storyCover.evaluate(fold)).toMatch(/^linear-gradient/);
+  const story = page.getByRole("dialog", { name: "책 이야기" });
+  await expect(story.locator(".bk-story-reviews").getByRole("link", { name: "감상 추가하기" })).toBeVisible();
+  const remove = story.getByRole("button", { name: "책 삭제하기" });
+  await remove.click();
+  const confirm = page.getByRole("dialog", { name: "책을 삭제할까요?" });
+  await confirm.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(story).toBeVisible();
+  await remove.click();
+  await confirm.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(page).toHaveURL(/\/books$/);
+  await expect(book).toHaveCount(0);
 });
 
 test("opens the cafe editor before the shop and saves an owned furniture preview", async ({ page }) => {
@@ -1075,7 +1164,7 @@ test("opens the cafe editor before the shop and saves an owned furniture preview
   await expect(roomPreview.locator(".bk-room-art-plant, .bk-room-art-light")).toHaveCount(0);
 });
 
-test("journal shows saved attendance, all diary entries, and reward previews", async ({ page }) => {
+test("journal shows saved attendance, selected date entries, and reward previews", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-25T03:00:00Z"));
   await page.route("**/api/features", (route) => route.fulfill({ json: { auth: true } }));
   await page.route("**/api/auth/me", (route) => route.fulfill({
@@ -1091,22 +1180,25 @@ test("journal shows saved attendance, all diary entries, and reward previews", a
     coinHistory: [{ kind: "attendance", day: "2026-11-24", coins: 10 }, { kind: "reflection", day: "2026-11-24", coins: 5 }],
   } }));
 
-  await page.goto("/journal?day=2026-11-31");
+  await page.goto("/journal?day=2026-11-31&view=all");
   await expect(page.getByRole("button", { name: "2026-11-25" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "다음 달" })).toBeDisabled();
   await expect(page.getByText("이번 달 출석").locator("..")).toContainText("1일");
+  await expect(page.getByText("쪽수를 지운 뒤에도 남은 일기")).toHaveCount(0);
   await page.getByRole("button", { name: "2026-11-24 출석 감상", exact: true }).click();
   await expect(page.getByText("쪽수를 지운 뒤에도 남은 일기")).toBeVisible();
-  await expect(page.getByText(/획득 코인.*\+15.*오늘 첫 독서 \+10/)).toBeVisible();
+  const coins = page.getByRole("region", { name: "획득 코인" });
+  await expect(coins).toContainText("+15");
+  await expect(coins.getByText("오늘 첫 독서").locator("..")).toContainText("+10");
   await expect(page.getByRole("link", { name: "기록 수정" })).toBeVisible();
 
   await page.getByRole("button", { name: "이전 달" }).click();
   await expect(page.getByRole("heading", { name: "2026년 10월" })).toBeVisible();
   await page.getByRole("button", { name: "오늘로" }).click();
   await expect(page.getByRole("link", { name: "읽은 책 기록하기" })).toBeVisible();
-  await page.getByRole("button", { name: "일기 모아보기" }).click();
-  await expect(page.getByRole("heading", { name: "전체 독서 일기" })).toBeVisible();
-  await expect(page.getByText("쪽수를 지운 뒤에도 남은 일기")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "11월 25일 독서 기록" })).toBeVisible();
+  await expect(page.getByText("이날 남긴 독서 기록이 없어요.")).toBeVisible();
+  await expect(page.getByText("쪽수를 지운 뒤에도 남은 일기")).toHaveCount(0);
 
   await page.getByRole("button", { name: "1일 출석 보상 달성 미리보기" }).click();
   const preview = page.getByRole("dialog", { name: "별빛 책장" });
@@ -1172,6 +1264,21 @@ test("first book and illustrated reading journal on a mobile viewport", async ({
   await page.getByLabel("독서 사진").setInputFiles("frontend/public/icons/icon-192.png");
   await expect(page.getByAltText("첨부 사진")).toBeVisible();
   await expect(page.getByText("사진 첨부됨")).toHaveCount(0);
+  const entry = page.locator(".bk-review-entry");
+  const track = entry.locator(".bk-review-attachments");
+  await entry.getByRole("button", { name: "사진 보기" }).click();
+  await expect(entry.getByAltText("첨부 사진")).toBeInViewport();
+  await expect(entry.getByAltText("첨부 그림")).not.toBeInViewport({ ratio: .01 });
+  const photoBounds = await entry.getByAltText("첨부 사진").boundingBox();
+  const noteBounds = await entry.getByRole("textbox").boundingBox();
+  if (!photoBounds || !noteBounds) throw new Error("Thought note layout is missing");
+  expect(photoBounds.y + photoBounds.height).toBeLessThan(noteBounds.y);
+  expect(photoBounds.width).toBeCloseTo(await track.evaluate((element) => element.clientWidth), 0);
+  await track.evaluate((element) => element.scrollTo({ left: element.clientWidth }));
+  await expect(entry.getByRole("button", { name: "그림 보기" })).toHaveAttribute("aria-pressed", "true");
+  await expect(entry.getByAltText("첨부 그림")).toBeInViewport();
+  await expect(entry.getByAltText("첨부 사진")).not.toBeInViewport({ ratio: .01 });
+  await entry.getByRole("button", { name: "사진 보기" }).click();
   await page.getByRole("button", { name: "사진 지우기" }).click();
   await expect(page.getByAltText("첨부 사진")).toHaveCount(0);
   await expect(page.getByAltText("첨부 그림")).toBeVisible();
@@ -1186,7 +1293,19 @@ test("first book and illustrated reading journal on a mobile viewport", async ({
   await expect(page.getByRole("button", { name: "좋아요", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(page.getByText("별이 예뻤어요.")).toBeVisible();
-  await page.getByRole("dialog", { name: "책 이야기" }).getByRole("button", { name: "닫기", exact: true }).click();
+  const story = page.getByRole("dialog", { name: "책 이야기" });
+  const storyMedia = story.locator(".bk-story-attachments");
+  await storyMedia.scrollIntoViewIfNeeded();
+  await expect(storyMedia.getByAltText("그림")).toBeInViewport();
+  await expect(storyMedia.getByAltText("사진")).not.toBeInViewport({ ratio: .01 });
+  await storyMedia.evaluate((element) => element.scrollTo({ left: element.clientWidth }));
+  await expect(story.getByRole("button", { name: "사진 보기" })).toHaveAttribute("aria-pressed", "true");
+  await expect(storyMedia.getByAltText("그림")).not.toBeInViewport({ ratio: .01 });
+  await storyMedia.getByRole("button", { name: "사진 확대" }).click();
+  const photoZoom = page.getByRole("dialog", { name: "사진", exact: true });
+  await expect(photoZoom.getByAltText("사진")).toBeVisible();
+  await photoZoom.getByRole("button", { name: "닫기" }).click();
+  await story.getByRole("button", { name: "닫기", exact: true }).click();
   await page.getByRole("link", { name: "내 기록", exact: true }).click();
   await expect(page.getByText("이번 달 출석")).toBeVisible();
   await page.getByRole("button", { name: "사진 확대" }).click();

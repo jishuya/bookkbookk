@@ -64,7 +64,10 @@ test("isolated PostgreSQL authentication lifecycle", { skip: !process.env.TEST_D
     assert.match(secondLogin.headers.get("set-cookie") ?? "", /Max-Age=604800/);
     const secondCookie = secondLogin.headers.get("set-cookie")?.split(";")[0];
     assert(secondCookie);
-    const newPassword = "temporary-replacement-password";
+    for (const newPassword of ["abc1!", "temporary-password!", "temporarypassword1"]) {
+      assert.equal((await post("/password", { currentPassword: password, newPassword }, nextCookie)).status, 400);
+    }
+    const newPassword = "temporary-replacement-password1!";
     const update = await post("/password", { currentPassword: password, newPassword }, nextCookie);
     assert.equal(update.status, 204);
     const renewedHeader = update.headers.get("set-cookie");

@@ -6,6 +6,7 @@ import { Drawing } from "./Drawing";
 import { useFeedback } from "./feedback";
 import { Overlay } from "./Overlay";
 import { MediaCarousel } from "./MediaCarousel";
+import { readingMoods } from "./reading-moods";
 import bookIcon from "../../screen/icon/book2.png";
 import cameraIcon from "../../screen/icon/camera.png";
 import clipIcon from "../../screen/icon/clip.png";
@@ -13,14 +14,6 @@ import pencilIcon from "../../screen/icon/pencil.png";
 import heartIcon from "../../screen/icon/heart.png";
 import starIcon from "../../screen/icon/star.png";
 import noteIcon from "../../screen/icon/note.png";
-import happyIcon from "../../screen/logreading/happy.png";
-import angryIcon from "../../screen/logreading/angry.png";
-import curiousIcon from "../../screen/logreading/curious.png";
-import sadIcon from "../../screen/logreading/sad.png";
-import scaredIcon from "../../screen/logreading/scared.png";
-
-const feelings = [[happyIcon, "신나요"], [angryIcon, "화나요"], [curiousIcon, "궁금해요"],
-  [sadIcon, "슬퍼요"], [scaredIcon, "무서워요"]];
 
 const thoughtQuestions = [
   "가장 기억에 남는 장면은?",
@@ -239,7 +232,7 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     </Overlay>}
     <section className="bk-card bk-review-feelings">
       <h2><img className="bk-review-icon" src={heartIcon} alt="" /> 책을 읽고 어떤 기분이 들었나요? <img className="bk-review-icon" src={heartIcon} alt="" /></h2>
-      <div className="bk-moods">{feelings.map(([face, name]) =>
+      <div className="bk-moods">{readingMoods.map(([face, name]) =>
         <button type="button" key={name} className="bk-chip" aria-pressed={selectedMood === name} onClick={() => setMood(selectedMood === name ? "" : name)}>
           <img src={face} alt="" />{name}
         </button>)}</div>

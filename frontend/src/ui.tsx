@@ -1,4 +1,4 @@
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type TextareaHTMLAttributes, type SelectHTMLAttributes, type ReactNode } from "react";
+import { useId, type ButtonHTMLAttributes, type ComponentPropsWithRef, type TextareaHTMLAttributes, type SelectHTMLAttributes, type ReactNode } from "react";
 
 export function Button({ variant = "primary", loading = false, children, disabled, className = "", type = "button", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "danger" | "text";
@@ -18,7 +18,7 @@ export function BackButton({ onClick, disabled }: Pick<ButtonHTMLAttributes<HTML
 
 const inputClass = "control block w-full border border-line bg-surface px-3 py-2 text-ink aria-invalid:border-danger";
 
-export function Input({ className = "", ...attributes }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className = "", ...attributes }: ComponentPropsWithRef<"input">) {
   return <input {...attributes} className={`${inputClass} ${className}`} />;
 }
 
@@ -33,7 +33,7 @@ export function Select({ className = "", children, ...attributes }: SelectHTMLAt
   </span>;
 }
 
-export function Check({ label, toggle = false, ...attributes }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { label: string; toggle?: boolean }) {
+export function Check({ label, toggle = false, ...attributes }: Omit<ComponentPropsWithRef<"input">, "type"> & { label: string; toggle?: boolean }) {
   return <label className="flex min-h-11 items-center gap-3">
     <input {...attributes} type="checkbox" role={toggle ? "switch" : undefined}
       className={toggle ? "peer sr-only" : "size-5 accent-accent"} />

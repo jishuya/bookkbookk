@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Link, Outlet, Route, Routes, useLocation, useMatch } from "react-router";
-import { AccountPage, AuthPage, ProtectedPage } from "./AuthPages";
+import { AuthPage, ProtectedPage } from "./AuthPages";
 import { EmailPage } from "./EmailPage";
 import { DeveloperMode } from "./DeveloperMode";
 import { BookkuLayout, ReadingData } from "./BookkuLayout";
@@ -30,10 +30,10 @@ export function AppRoutes() {
       <Route path="/verify-email" element={<EmailPage key="verify" kind="verify" />} />
       <Route path="/forgot-password" element={<EmailPage key="forgot" kind="forgot" />} />
       <Route path="/reset-password" element={<EmailPage key="reset" kind="reset" />} />
-      <Route path="/account" element={<ProtectedPage><AccountPage /></ProtectedPage>} />
       <Route path="/admin" element={<ProtectedPage><DeveloperMode /></ProtectedPage>} />
       <Route element={<ProtectedPage><ReadingData /></ProtectedPage>}>
         <Route path="/settings" element={<MyPage />} />
+        <Route path="/account" element={<MyPage accountRoute />} />
         <Route element={<BookStoryBackground />}>
           <Route index element={null} />
           <Route path="/books" element={null} />

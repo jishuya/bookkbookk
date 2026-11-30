@@ -574,6 +574,70 @@ body:has(.bk-nav) .toast-stack {
   text-align: center;
 }
 
+.overlay--sheet.bk-settings-sheet {
+  --surface: #fff;
+  --ink: #213a30;
+  --muted: #60746a;
+  --line: #d6e1da;
+  --accent: var(--button-primary);
+  inset-block: auto calc(100dvh - var(--overlay-height, 100dvh) - var(--overlay-viewport-top, 0px));
+  height: auto;
+  max-height: calc(var(--overlay-height, 100dvh) - var(--sheet-top-gap));
+}
+.bk-settings-sheet.overlay--sheet .overlay-panel {
+  height: auto;
+  max-height: inherit;
+  border-color: var(--line);
+  border-radius: 2rem 2rem 0 0;
+  background: var(--surface);
+}
+.bk-settings-sheet.overlay--sheet .overlay-header {
+  padding: 1.85rem 1.5rem .65rem;
+  border: 0;
+}
+.bk-settings-sheet.overlay--sheet .overlay-header::before {
+  inset-block-start: 1rem;
+  width: 3rem;
+  height: .35rem;
+  background: #e2e5df;
+}
+.bk-settings-sheet.overlay--sheet .overlay-header > div {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  background: none;
+}
+.bk-settings-sheet.overlay--sheet .overlay-title {
+  color: #181e1b;
+  font-size: 1.375rem;
+}
+.bk-settings-sheet .overlay-header .overlay-close-icon {
+  width: 2.25rem;
+  min-height: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--button-paper);
+  color: var(--button-ink);
+}
+.bk-settings-sheet .overlay-header + div { padding: 0 1.5rem; }
+.bk-settings-sheet label { font-size: .8125rem; font-weight: 700; }
+
+.bk-settings-sheet .action-primary {
+  min-height: 2.75rem;
+  border-color: var(--accent);
+  border-radius: .75rem;
+  background: var(--accent);
+  box-shadow: none;
+  color: #fff;
+  font-size: var(--text-base);
+}
+.bk-settings-sheet .action-primary:disabled {
+  background: var(--button-selected);
+  border-color: var(--button-line);
+  color: var(--button-ink);
+}
+
 .overlay--fullscreen {
   width: 100%;
   height: var(--overlay-height, 100dvh);
@@ -592,10 +656,15 @@ body:has(.bk-nav) .toast-stack {
 .feedback-modal header {
   display: block;
   min-height: 0;
-  padding: 1rem 4rem 0;
+  padding: 1rem 1.25rem 0;
   overflow: auto;
   overscroll-behavior: contain;
   text-align: center;
+}
+
+.feedback-modal .overlay-title,
+.feedback-modal .overlay-description {
+  word-break: keep-all;
 }
 
 .feedback-modal-art {

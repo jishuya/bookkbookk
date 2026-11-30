@@ -297,8 +297,11 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
   auth.post("/password", limit, requireUser(pool, config.cookieName), async (request, response) => {
     const current: unknown = request.body?.currentPassword;
     const replacement: unknown = request.body?.newPassword;
-    if (!validPassword(current) || !validPassword(replacement)) {
-      throw new ApiError(400, "INVALID_INPUT", "비밀번호는 8~128자여야 합니다.");
+    if (!validPassword(current)) {
+      throw new ApiError(400, "INVALID_INPUT", "현재 비밀번호를 확인해 주세요.");
+    }
+    if (!validPassword(replacement) || !/[0-9]/.test(replacement) || !/[\p{P}\p{S}]/u.test(replacement)) {
+      throw new ApiError(400, "INVALID_INPUT", "새 비밀번호는 숫자와 특수문자를 포함한 8~128자여야 합니다.");
     }
     const userId: string = response.locals.user.id;
     const existing = await pool.query<{ password_hash: string }>("SELECT password_hash FROM users WHERE id = $1", [userId]);

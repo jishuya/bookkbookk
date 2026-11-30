@@ -6,7 +6,6 @@ import { useFeedback } from "./feedback";
 import { ErrorState, LoadingState } from "./page-state";
 import { Button, Check, Field, Input } from "./ui";
 import { Overlay } from "./Overlay";
-import bear from "./assets/bookku/room/bear.webp";
 
 export function internalReturn(value: unknown) {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || (value.includes("\\") || Array.from(value).some((character) => character.charCodeAt(0) <= 32))) return "/";
@@ -180,30 +179,6 @@ export function ProtectedPage({ children }: { children: React.ReactNode }) {
   return <Fragment key={auth.state.user.id}>{children}</Fragment>;
 }
 
-export function AccountPage() {
-  const auth = useAuth();
-  const { showAlert } = useFeedback();
-  if (auth.state.kind !== "user") return null;
-  const user = auth.state.user;
-
-  return <div className="bk-account">
-    <section className="bk-account-card bk-account-profile" aria-label="계정 정보">
-      <span className="bk-account-avatar"><img src={bear} alt="" /></span>
-      <div className="bk-account-identity">
-        <h2>{user.display_name} <small>{user.role === "admin" ? "관리자" : "회원"}</small></h2>
-        <p><span aria-hidden="true">✉</span> {user.email}</p>
-      </div>
-      <span className="bk-account-status">정상 로그인</span>
-    </section>
-    <AccountForms user={user} />
-    <LogoutButton className="action-button bk-account-logout"><span aria-hidden="true">⇥</span> 로그아웃</LogoutButton>
-    <button type="button" className="action-button action-text bk-account-withdraw" onClick={() => void showAlert({
-      title: "회원 탈퇴 안내",
-      message: "현재 앱에서는 회원 탈퇴를 신청할 수 없어요.",
-    })}>회원 탈퇴를 원하시나요?</button>
-  </div>;
-}
-
 export function LogoutButton({ className, children }: { className?: string; children?: React.ReactNode }) {
   const auth = useAuth();
   const { toast } = useFeedback();
@@ -222,14 +197,16 @@ export function LogoutButton({ className, children }: { className?: string; chil
   return <Button variant="secondary" loading={busy} onClick={() => void logout()}>로그아웃</Button>;
 }
 
-function AccountPasswordField({ label, name, placeholder, autoComplete = "new-password" }: {
-  label: string; name: string; placeholder: string; autoComplete?: string;
+const newPasswordHint = "숫자와 특수문자를 포함해 8자 이상 입력해 주세요.";
+
+function AccountPasswordField({ label, name, hint, autoComplete = "new-password" }: {
+  label: string; name: string; hint?: string; autoComplete?: string;
 }) {
   const [visible, setVisible] = useState(false);
 
-  return <Field label={label}>{(attrs) => <div className="bk-account-password-field">
+  return <Field label={label} hint={hint}>{(attrs) => <div className="bk-account-password-field">
     <Input {...attrs} name={name} type={visible ? "text" : "password"} autoComplete={autoComplete}
-      placeholder={placeholder} required minLength={8} maxLength={128} />
+      minLength={8} maxLength={128} />
     <button type="button" aria-label={`${label} 표시`} aria-pressed={visible}
       onClick={() => setVisible(!visible)}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
@@ -241,77 +218,85 @@ function AccountPasswordField({ label, name, placeholder, autoComplete = "new-pa
   </div>}</Field>;
 }
 
-function AccountForms({ user }: { user: User }) {
+export function AccountDialog({ user, onClose, historyEntry = true }: { user: User; onClose: () => void; historyEntry?: boolean }) {
   const auth = useAuth();
   const { toast } = useFeedback();
   const pending = useRef(false);
-  const [busy, setBusy] = useState<"profile" | "password" | null>(null);
-  const [error, setError] = useState<{ scope: string; message: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
 
-  const [name, setName] = useState(user.display_name);
-  const [passwordRevision, setPasswordRevision] = useState(0);
-
-  async function submit(event: FormEvent<HTMLFormElement>, scope: "profile" | "password") {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current) return;
     const form = event.currentTarget;
     const data = new FormData(form);
-    const currentPassword = data.get("currentPassword");
-    const newPassword = data.get("newPassword");
-    if (scope === "password" && newPassword !== data.get("confirmPassword")) {
-      setError({ scope, message: "새 비밀번호가 일치하지 않아요." });
+    const displayName = String(data.get("displayName") ?? "").trim();
+    const currentPassword = String(data.get("currentPassword") ?? "");
+    const newPassword = String(data.get("newPassword") ?? "");
+    const changePassword = Boolean(currentPassword || newPassword);
+    const changeName = displayName !== user.display_name;
+
+    setError(undefined);
+    if (!displayName) {
+      setError("닉네임을 입력해 주세요.");
       return;
     }
+    if (changePassword && (!currentPassword || !newPassword)) {
+      setError("현재 비밀번호와 새 비밀번호를 모두 입력해 주세요.");
+      return;
+    }
+    if (changePassword && (newPassword.length < 8 || !/[0-9]/.test(newPassword) || !/[\p{P}\p{S}]/u.test(newPassword))) {
+      setError(newPasswordHint);
+      return;
+    }
+    if (!changeName && !changePassword) {
+      setError("변경할 내용을 입력해 주세요.");
+      return;
+    }
+
     pending.current = true;
-    setBusy(scope);
-    setError(null);
+    setBusy(true);
+    let passwordChanged = false;
     try {
-      if (scope === "profile") {
-        const result = await authWrite<{ user: User }>("/api/auth/profile", { displayName: data.get("displayName") }, auth.session);
-        if (!auth.session.aborted) {
-          auth.applyUser(result.user);
-          setName(result.user.display_name);
-        }
-      } else {
+      if (changePassword) {
         await authWrite("/api/auth/password", { currentPassword, newPassword }, auth.session);
-        setPasswordRevision((revision) => revision + 1);
+        passwordChanged = true;
+        for (const name of ["currentPassword", "newPassword"]) {
+          const input = form.elements.namedItem(name);
+          if (input instanceof HTMLInputElement) input.value = "";
+        }
       }
-      if (!auth.session.aborted) toast.success(scope === "profile" ? "표시 이름을 저장했습니다." : "비밀번호를 변경했습니다.");
+      if (auth.session.aborted) return;
+      if (changeName) {
+        const result = await authWrite<{ user: User }>("/api/auth/profile", { displayName }, auth.session);
+        if (auth.session.aborted) return;
+        auth.applyUser(result.user);
+      }
+      toast.success(changeName && changePassword ? "닉네임과 비밀번호를 변경했습니다."
+        : changePassword ? "비밀번호를 변경했습니다." : "닉네임을 변경했습니다.");
+      onClose();
     } catch (cause) {
-      if (!auth.session.aborted) setError({ scope, message: cause instanceof RequestError ? cause.message : "요청을 처리하지 못했습니다." });
+      if (auth.session.aborted) return;
+      const message = cause instanceof RequestError ? cause.message : "요청을 처리하지 못했습니다.";
+      setError(passwordChanged ? `비밀번호는 변경됐지만 닉네임을 저장하지 못했습니다. ${message}` : message);
     } finally {
       pending.current = false;
-      setBusy(null);
+      setBusy(false);
     }
   }
 
-  return <>
-    <form className="bk-account-card bk-account-name" onSubmit={(event) => void submit(event, "profile")}>
-      <Field label="표시 이름 (닉네임)" hint="북카페 서재와 게시판에서 친구들에게 보여질 이름이에요."
-        error={error?.scope === "profile" ? error.message : undefined}>
-        {(attributes) => <>
-          <span className="bk-account-name-limit">최대 8자</span>
-          <Input {...attributes} name="displayName" autoComplete="nickname" value={name}
-            onChange={(event) => setName(event.currentTarget.value)} required maxLength={8} disabled={busy === "profile"} />
-        </>}
-      </Field>
-      {name !== user.display_name && <Button type="submit" loading={busy === "profile"} disabled={busy !== null || name.length > 8}>이름 저장</Button>}
+  return <Overlay title="프로필 수정" kind="sheet" className="bk-settings-sheet"
+    busy={busy} historyEntry={historyEntry} onClose={onClose}>
+    <form onSubmit={(event) => void submit(event)}>
+      <fieldset className="bk-account-form" disabled={busy}>
+        <Field label="이메일">{(attributes) => <Input {...attributes} type="email" value={user.email} readOnly />}</Field>
+        <Field label="닉네임">{(attributes) => <Input {...attributes} name="displayName"
+          autoComplete="nickname" defaultValue={user.display_name} required maxLength={8} />}</Field>
+        <AccountPasswordField label="현재 비밀번호" name="currentPassword" autoComplete="current-password" />
+        <AccountPasswordField label="새 비밀번호" name="newPassword" hint={newPasswordHint} />
+        {error && <p role="alert" className="text-danger">{error}</p>}
+        <Button type="submit" loading={busy}>변경하기</Button>
+      </fieldset>
     </form>
-    <form className="bk-account-card bk-account-password" onSubmit={(event) => void submit(event, "password")}>
-      <h2><span aria-hidden="true">♢</span> 비밀번호 변경</h2>
-      <div key={passwordRevision} className="bk-account-password-fields">
-        <AccountPasswordField label="현재 비밀번호" name="currentPassword"
-          autoComplete="current-password" placeholder="현재 사용 중인 비밀번호" />
-        <AccountPasswordField label="새 비밀번호" name="newPassword" placeholder="8자 이상 입력" />
-        <AccountPasswordField label="새 비밀번호 확인" name="confirmPassword" placeholder="새 비밀번호 다시 입력" />
-      </div>
-      {error?.scope === "password" && <p role="alert" className="text-danger">{error.message}</p>}
-      <Button type="submit" className="bk-account-submit" loading={busy === "password"} disabled={busy !== null}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M14 9a2 2 0 1 0 4 0 M21 8a5 5 0 0 1-7 5l-8 8H3v-3l8-8a5 5 0 1 1 10-2Z" />
-        </svg> 비밀번호 변경하기
-      </Button>
-      <p className="bk-account-password-hint">영문 소문자, 숫자, 특수문자를 조합하여 안전하게 설정하세요.</p>
-    </form>
-  </>;
+  </Overlay>;
 }

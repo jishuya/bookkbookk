@@ -52,6 +52,7 @@ function LoginLanding({ canRegister }: { canRegister: boolean }) {
     <div className="bk-login-links">
       <Button variant="text" disabled>가입 없이 체험하기</Button>
       {canRegister && <Link className="action-button action-text" to="/register" state={state}>회원가입</Link>}
+      <a className="action-button action-text" href="/privacy.html">개인정보처리방침</a>
     </div>
     <div className="bk-login-flowers" aria-hidden="true" />
   </section>;
@@ -150,6 +151,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
       {auth.features?.registration && <Link className="action-button action-text" to="/register" state={{ from: target }}>회원가입 하기</Link>}
     </div>}
     {register && <Link className="action-button" to="/login?method=email" state={{ from: target }}>로그인</Link>}
+    {register && <a className="action-button action-text" href="/privacy.html">개인정보처리방침</a>}
   </div>;
 
   if (register) return form;

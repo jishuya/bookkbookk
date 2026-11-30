@@ -97,6 +97,8 @@ PWA는 `npm run build`의 결과물에 포함됩니다. 운영 실행은 `npm ru
 
 ### Netlify 웹과 Google Play TWA
 
+Play Console의 개인정보처리방침 URL은 Netlify에 반영된 뒤 `https://bookkbookk.netlify.app/privacy.html`을 사용합니다. 페이지 원본은 `frontend/public/privacy.html`입니다. 게시 전 실제 운영 환경의 외부 처리 업체, 보유 기간, 삭제 요청 처리 절차를 확인하고 필요하면 방침을 갱신합니다.
+
 1. Netlify에 저장소를 연결합니다. 루트의 `netlify.toml`이 `npm run build:netlify`와 게시 경로 `frontend/dist`를 설정합니다. 로그인과 독서 기록을 사용하려면 별도로 운영하는 Express의 HTTPS 주소를 Netlify 빌드 환경변수 `NETLIFY_API_ORIGIN`에 입력합니다. Express의 `APP_ORIGIN`에는 최종 Netlify 웹 주소를 설정합니다. 배포 후 같은 웹 주소에서 `/manifest.webmanifest`와 `/api/ready`가 응답하는지 확인하고, 로그인과 기록 저장을 검수합니다.
 2. 저장소 루트에서 아래 명령을 실행합니다. 예시 주소를 실제 웹 주소로 바꾸고, 초기화 중에 표시되는 Android 패키지 ID를 확인합니다. 첫 업로드 전에 고유한 패키지 ID를 정하고 이후 업데이트에서도 동일한 ID와 업로드 키를 사용합니다. 업로드 키와 암호는 안전한 곳에 백업합니다. 생성된 Android 프로젝트는 로컬 `android/`에 저장됩니다.
 

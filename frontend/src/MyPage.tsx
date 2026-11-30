@@ -171,6 +171,7 @@ export function MyPage({ accountRoute = false }: { accountRoute?: boolean }) {
         {panelButton("theme")}
         {auth.features?.push && panelButton("alerts")}
         {panelButton("support")}
+        <a className="bk-my-row" href="/privacy.html"><MenuLabel icon={profile} label="개인정보처리방침" /></a>
         {user.role === "admin" && <Link className="bk-my-row" to="/admin"><MenuLabel icon={setting} label="개발자 모드" /></Link>}
         <LogoutButton className="bk-my-row bk-my-logout"><MenuLabel icon={logout} label="로그아웃" bareIcon /></LogoutButton>
       </div>

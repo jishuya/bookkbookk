@@ -56,6 +56,7 @@ export function createApp({ development = false, log = console.info, pool, auth,
         await pool.query("SELECT 1 FROM sessions LIMIT 1");
         await pool.query("SELECT 1 FROM books LIMIT 1");
         await pool.query("SELECT 1 FROM email_tokens LIMIT 1");
+        if (auth.social && Object.keys(auth.social).length) await pool.query("SELECT 1 FROM social_identities LIMIT 1");
       }
       if (push && auth?.enabled !== false) await pool.query("SELECT 1 FROM push_subscriptions LIMIT 1");
       response.json({ status: "ready" });

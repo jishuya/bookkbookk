@@ -15,7 +15,7 @@ module.exports = {
     env: {
       NODE_ENV: "local",
       API_PORT: "3300",
-      APP_ORIGIN: "http://127.0.0.1:5173",
+      APP_ORIGIN: "http://localhost:5173",
       BOOKKU_MAIL_DIRECTORY: "../.bookku-mail",
     },
   }, {

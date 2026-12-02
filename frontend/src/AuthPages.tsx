@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { RequestError } from "./api";
 import { authWrite, useAuth, type User } from "./auth";
@@ -14,15 +14,46 @@ export function internalReturn(value: unknown) {
   return url.pathname + url.search + url.hash;
 }
 
-function LoginLanding({ canRegister }: { canRegister: boolean }) {
-  const { state } = useLocation();
-  const { showAlert } = useFeedback();
+const socialButtons = [
+  { provider: "google", label: "Google", icon: "G" },
+  { provider: "naver", label: "네이버", icon: "N" },
+  { provider: "kakao", label: "카카오", icon: "" },
+] as const;
 
-  function showSocialLoginNotice() {
-    void showAlert({
-      title: "소셜 로그인 안내",
-      message: "현재 소셜 로그인을 이용할 수 없어요.\n이메일로 로그인해 주세요.",
-    });
+function socialError(label: string, reason: string | null) {
+  switch (reason) {
+    case "cancelled": return `${label} 로그인을 취소했어요.`;
+    case "expired": return "소셜 로그인 요청이 만료됐어요. 다시 시도해 주세요.";
+    case "registration": return "지금은 새 계정을 만들 수 없어요.";
+    case "unavailable": return "계정과 로그인 상태를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    case "failed": return `${label} 인증을 완료하지 못했어요. 다시 시도해 주세요.`;
+    default: return undefined;
+  }
+}
+
+function LoginLanding({ canRegister, target }: { canRegister: boolean; target: string }) {
+  const { state, search } = useLocation();
+  const [busyProvider, setBusyProvider] = useState<string>();
+  const [error, setError] = useState<string>();
+  const params = new URLSearchParams(search);
+  const callbackError = socialButtons.map(({ provider, label }) => socialError(label, params.get(provider))).find(Boolean);
+
+  useEffect(() => {
+    const reset = (event: PageTransitionEvent) => { if (event.persisted) setBusyProvider(undefined); };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
+
+  async function startSocial({ provider, label }: (typeof socialButtons)[number]) {
+    setBusyProvider(provider);
+    setError(undefined);
+    try {
+      const { url } = await authWrite<{ url: string }>(`/api/auth/${provider}/start`, { returnTo: target });
+      window.location.assign(url);
+    } catch (cause) {
+      setError(cause instanceof RequestError ? cause.message : socialError(label, "failed"));
+      setBusyProvider(undefined);
+    }
   }
 
   return <section className="bk-login">
@@ -35,15 +66,11 @@ function LoginLanding({ canRegister }: { canRegister: boolean }) {
       </div>
     </div>
     <div className="bk-login-actions">
-      <button type="button" className="bk-login-option" onClick={showSocialLoginNotice}>
-        <span className="bk-login-google" aria-hidden="true">G</span>Google로 계속하기
-      </button>
-      <button type="button" className="bk-login-option" onClick={showSocialLoginNotice}>
-        <span className="bk-login-naver" aria-hidden="true">N</span>네이버로 계속하기
-      </button>
-      <button type="button" className="bk-login-option" onClick={showSocialLoginNotice}>
-        <span className="bk-login-kakao" aria-hidden="true" />카카오로 계속하기
-      </button>
+      {socialButtons.map((option) => <button key={option.provider} type="button" className="bk-login-option"
+        disabled={!!busyProvider} aria-busy={busyProvider === option.provider} onClick={() => void startSocial(option)}>
+        <span className={`bk-login-${option.provider}`} aria-hidden="true">{option.icon}</span>{option.label}로 계속하기
+      </button>)}
+      {(error || callbackError) && <p className="bk-login-status" role="alert">{error || callbackError}</p>}
       <p className="bk-login-divider">또는</p>
       <Link className="bk-login-option bk-login-email" to="?method=email" state={{ ...state, openedEmailDialog: true }}>
         <span className="bk-login-email-icon" aria-hidden="true" />이메일로 로그인
@@ -156,7 +183,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
 
   if (register) return form;
   return <>
-    <LoginLanding canRegister={!!auth.features?.registration} />
+    <LoginLanding canRegister={!!auth.features?.registration} target={target} />
     {emailForm && <Overlay title="이메일로 로그인" className="bk-login-dialog" busy={busy} historyEntry={false} onClose={() => {
       setError(null);
       setShowPassword(false);
@@ -223,6 +250,7 @@ function AccountPasswordField({ label, name, hint, autoComplete = "new-password"
 export function AccountDialog({ user, onClose, historyEntry = true }: { user: User; onClose: () => void; historyEntry?: boolean }) {
   const auth = useAuth();
   const { toast } = useFeedback();
+  const email = user.email;
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -291,11 +319,13 @@ export function AccountDialog({ user, onClose, historyEntry = true }: { user: Us
     busy={busy} historyEntry={historyEntry} onClose={onClose}>
     <form onSubmit={(event) => void submit(event)}>
       <fieldset className="bk-account-form" disabled={busy}>
-        <Field label="이메일">{(attributes) => <Input {...attributes} type="email" value={user.email} readOnly />}</Field>
+        {email !== null && <Field label="이메일">{(attributes) => <Input {...attributes} type="email" value={email} readOnly />}</Field>}
         <Field label="닉네임">{(attributes) => <Input {...attributes} name="displayName"
           autoComplete="nickname" defaultValue={user.display_name} required maxLength={8} />}</Field>
-        <AccountPasswordField label="현재 비밀번호" name="currentPassword" autoComplete="current-password" />
-        <AccountPasswordField label="새 비밀번호" name="newPassword" hint={newPasswordHint} />
+        {email !== null && <>
+          <AccountPasswordField label="현재 비밀번호" name="currentPassword" autoComplete="current-password" />
+          <AccountPasswordField label="새 비밀번호" name="newPassword" hint={newPasswordHint} />
+        </>}
         {error && <p role="alert" className="text-danger">{error}</p>}
         <Button type="submit" loading={busy}>변경하기</Button>
       </fieldset>

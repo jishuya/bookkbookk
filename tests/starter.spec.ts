@@ -27,6 +27,27 @@ for (const failedEndpoint of ["features", "auth/me"]) {
   });
 }
 
+test("Kakao login returns to the login screen after cancellation", async ({ page }) => {
+  test.skip(process.env.E2E_KAKAO !== "1", "Run against a local app with Kakao test settings.");
+  await page.route("https://kauth.kakao.com/oauth/authorize?*", async (route) => {
+    const authorization = new URL(route.request().url());
+    const redirect = new URL(authorization.searchParams.get("redirect_uri")!);
+    const state = authorization.searchParams.get("state");
+    expect(state).toMatch(/^[a-f0-9]{64}$/);
+    redirect.searchParams.set("state", state!);
+    redirect.searchParams.set("error", "access_denied");
+    await route.fulfill({ status: 302, headers: { location: redirect.href } });
+  });
+  await page.goto("/books?view=all#saved");
+  await expect(page).toHaveURL(/\/login$/);
+  const start = page.waitForRequest("**/api/auth/kakao/start");
+  await page.getByRole("button", { name: "카카오로 계속하기" }).click();
+  expect((await start).postDataJSON()).toEqual({ returnTo: "/books?view=all#saved" });
+  await expect(page).toHaveURL(/\/login\?kakao=cancelled$/);
+  await expect(page.getByRole("alert")).toHaveText("카카오 로그인을 취소했어요.");
+  await expect(page.getByRole("button", { name: "카카오로 계속하기" })).toBeEnabled();
+});
+
 test("private routes, unknown routes, and backend health", async ({ page, request }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
@@ -119,10 +140,6 @@ test("account routes, cookie, and logout in two tabs", async ({ page, context })
   const password = "temporary-browser-password";
   await page.goto("/account");
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByRole("button", { name: "Google로 계속하기" }).click();
-  await expect(page.getByRole("dialog", { name: "소셜 로그인 안내" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "소셜 로그인 안내" })).toBeHidden();
   await expect(page.getByRole("button", { name: /가입 없이 체험하기/ })).toBeDisabled();
   await page.getByRole("link", { name: "이메일로 로그인" }).click();
   const login = page.getByRole("dialog", { name: "이메일로 로그인" });

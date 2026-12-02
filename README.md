@@ -18,6 +18,24 @@ npm run dev:full
 
 브라우저를 다시 열어도 최대 7일간 로그인 상태를 이어갑니다. **아이디 기억하기**를 체크하고 로그인하면 같은 브라우저의 다음 로그인에서 이메일이 자동으로 채워집니다. 체크를 해제하고 로그인하면 저장된 이메일을 지웁니다. 비밀번호는 브라우저 저장소에 기록하지 않습니다. 서버를 업데이트할 때는 `npm run db:migrate`로 세션 설정을 추가하세요.
 
+### 소셜 로그인
+
+사용할 제공자의 앱을 등록하고 서버 환경의 두 값을 모두 설정하세요. 카카오에서는 로그인을 활성화하고 클라이언트 시크릿을 켭니다. 네이버에서는 네이버 로그인 API와 웹 환경을 등록합니다. Google에서는 **웹 애플리케이션** 유형의 OAuth 클라이언트를 생성합니다.
+
+| 제공자 | 서버 환경변수 | `APP_ORIGIN` 뒤에 붙일 콜백 경로 |
+|---|---|---|
+| [카카오](https://developers.kakao.com/docs/ko/kakaologin/prerequisite) | `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET` | `/api/auth/kakao/callback` |
+| [네이버](https://developers.naver.com/docs/login/api/api.md) | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | `/api/auth/naver/callback` |
+| [Google](https://developers.google.com/identity/openid-connect/openid-connect) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `/api/auth/google/callback` |
+
+1. 제공자 콘솔에 위 경로를 붙인 **전체 주소**를 리다이렉트 URI로 등록하세요. 예를 들어 `APP_ORIGIN=http://localhost:5173`이면 네이버 콜백은 `http://localhost:5173/api/auth/naver/callback`입니다. 운영에서는 `https://bookkbookk.netlify.app`을 사용합니다. 키와 시크릿은 운영 Express 환경에 둡니다.
+2. `npm run db:migrate`로 스키마를 적용하고 `npm run dev:full`을 실행하세요. `APP_ORIGIN`과 동일한 주소에서 각 로그인 버튼을 테스트하세요. 제공자 앱이 테스트 상태라면 콘솔에서 허용한 테스트 계정으로 로그인하세요.
+3. 처음에는 `users`에 계정이 생기고 제공자 회원 ID가 `social_identities`에 연결됩니다. 기존 계정 ID와 독서 기록은 그대로 유지됩니다. 같은 이메일을 가진 계정이나 서로 다른 제공자의 계정을 자동으로 합치지 않습니다. `REGISTRATION_ENABLED=false`에서는 기존 계정만 소셜 로그인할 수 있습니다.
+
+카카오 닉네임을 처음 가입할 때 표시 이름으로 사용하려면 카카오 개발자 콘솔의 **카카오 로그인 → 동의항목 → 닉네임**을 설정하세요. 닉네임을 받을 수 없으면 **카카오 독자**를 사용합니다. 가입 뒤 표시 이름은 **마이페이지 → 프로필 수정**에서 관리합니다. [카카오 동의항목 안내](https://developers.kakao.com/docs/ko/kakaologin/prerequisite#consent-items)
+
+### 개발 데이터베이스
+
 개발 DB는 PostgreSQL `bookkbookk`입니다. 이전 스타터의 `starter_dev` 볼륨을 삭제하지 않고 별도 `bookku_db` 볼륨을 사용합니다. 이전 계정을 옮겨 쓰려면 그 DB를 가리키도록 환경을 지정해 마이그레이션을 적용할 수 있습니다. 0005 이전 계정은 기존 로그인 접근을 유지합니다. `docker compose down -v`는 현재 Compose 볼륨의 개발 데이터를 삭제합니다.
 
 테이블 생성 SQL은 `backend/migrations/0001_users.sql`부터 `0005_account_and_reminders.sql`까지에 있습니다. `0006_simplify_bookku_schema.sql`은 기존 테이블 이름에서 `bookku_` 접두사를 제거하고, 독서 기록 날짜를 작성 시각의 한국 표준시 기준으로 계산합니다. 기존 날짜가 계산 결과와 다르면 마이그레이션이 중단됩니다. `0007_remove_app_table_prefix.sql`은 계정·세션·푸시 구독·마이그레이션 이력 테이블을 각각 `users`, `sessions`, `push_subscriptions`, `schema_migrations`로 변경합니다. 개발 DB에 전체 변경을 적용하려면 루트에서 `npm run db:migrate`를 실행하세요.
@@ -38,6 +56,7 @@ npm run dev:full
 | `DATABASE_URL`, `TEST_DATABASE_URL` | 개발 `bookkbookk`와 격리된 로컬 `starter_test` |
 | `APP_ORIGIN` | 경로 없이 브라우저가 열 앱 출처. 메일 링크에 이 출처를 사용합니다. `dev:full`과 로컬 PM2 실행에서는 `WEB_PORT`의 `localhost`와 `127.0.0.1`도 요청 출처로 허용합니다. |
 | `AUTH_ENABLED`, `REGISTRATION_ENABLED` | 인증과 공개 가입. 기본값은 활성화 |
+| `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `GOOGLE_CLIENT_ID` 및 각 `*_CLIENT_SECRET` | 소셜 로그인 서버 설정. 각 제공자의 두 값으로 활성화 |
 | `SESSION_COOKIE_NAME`, `TRUST_PROXY_HOPS` | 세션 쿠키 이름과 신뢰하는 역방향 프록시 수. 프록시가 전달 헤더를 덮어쓸 때만 신뢰 범위를 설정 |
 | `BOOKKU_MAIL_DIRECTORY` | 개발 전용 파일 메일함. 예시 경로는 백엔드 작업 디렉터리 기준 `../.bookku-mail` |
 | `BOOKKU_SENDMAIL_PATH`, `BOOKKU_MAIL_FROM` | 메일 전송을 위한 sendmail 호환 프로그램의 절대 경로와 발신 주소. 운영에서 파일 메일함 대신 사용 |
@@ -136,6 +155,8 @@ DATABASE_URL=postgresql://starter:local-test-only@127.0.0.1:5434/starter_test \
 E2E_URL=http://127.0.0.1:5173 E2E_AUTH=1 \
   E2E_MAIL_DIRECTORY="/tmp/bookku-e2e-mail.위에서_출력한_경로" npm run test:e2e
 ```
+
+카카오 취소 흐름의 브라우저 테스트는 앱에 테스트용 카카오 키와 시크릿을 설정하고 `E2E_KAKAO=1 npm run test:e2e -- tests/starter.spec.ts -g "Kakao login"`으로 실행합니다. 카카오 인증 화면은 테스트에서 모의 응답으로 대체합니다.
 
 빌드 결과를 검증할 때는 빌드된 앱 인스턴스에 `E2E_URL`을 맞추고 `E2E_PRODUCTION=1`을 설정합니다. 시스템 Chromium을 사용하려면 `E2E_CHROME`에 실행 경로를 지정합니다. iPhone Safari와 Android Chrome 실기기에서는 책 등록, 그림 도구, 사진 첨부, 모바일 키보드가 열린 상태의 저장, 기록 수정, 홈 화면 추가를 직접 확인합니다.
 

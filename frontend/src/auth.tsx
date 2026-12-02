@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { disconnectBrowserPush } from "./push-browser";
 import { request, RequestError } from "./api";
 
-export type User = { id: string; email: string; display_name: string; role: "user" | "admin" };
+export type User = { id: string; email: string | null; display_name: string; role: "user" | "admin" };
 type State = { kind: "checking" } | { kind: "guest" } | { kind: "error" } | { kind: "user"; user: User };
 type Features = { auth: boolean; registration: boolean; push: boolean };
 

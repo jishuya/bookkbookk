@@ -4,13 +4,14 @@ import { Router, type Request, type Response, type RequestHandler } from "expres
 import type { Pool, PoolClient } from "pg";
 import { accountMail, emailTokenHash, isEmailAddress, localMail, sendmail, type SendMail } from "./mail.js";
 import { ApiError } from "./api-error.js";
+import { providerNames, socialConfig, socialProviders, socialIdentity, type SocialConfig } from "./social-login.js";
 
 const derive = promisify(scrypt);
 const defaultCookieName = "starter_session";
 const sessionSeconds = 60 * 60 * 24 * 7;
-type User = { id: string; email: string; display_name: string; role: "user" | "admin" };
-type PasswordUser = User & { password_hash: string };
-export type AuthConfig = { origin: string; developmentOrigins?: string[]; secure: boolean; enabled?: boolean; registration?: boolean; cookieName?: string; sendMail?: SendMail };
+type User = { id: string; email: string | null; display_name: string; role: "user" | "admin" };
+type PasswordUser = User & { password_hash: string | null };
+export type AuthConfig = { origin: string; developmentOrigins?: string[]; secure: boolean; enabled?: boolean; registration?: boolean; cookieName?: string; sendMail?: SendMail; social?: SocialConfig };
 
 export function readFlag(name: string, fallback: boolean) {
   const value = process.env[name];
@@ -42,7 +43,7 @@ export function authConfig(): AuthConfig {
   const developmentOrigins = localRuntime && Number.isInteger(webPort) && webPort >= 1 && webPort <= 65535
     ? ["localhost", "127.0.0.1"].map((host) => new URL(`http://${host}:${webPort}`).origin)
     : undefined;
-  return { origin: value!, developmentOrigins, secure, enabled, registration, cookieName,
+  return { origin: value!, developmentOrigins, secure, enabled, registration, cookieName, social: socialConfig(),
     sendMail: sendmailPath ? sendmail(sendmailPath, process.env.BOOKKU_MAIL_FROM ?? "")
       : mailDirectory ? localMail(mailDirectory) : undefined };
 }
@@ -66,6 +67,14 @@ export function sessionHash(request: Request, cookieName = defaultCookieName) {
   const entry = request.headers.cookie?.split(";").map((item) => item.trim()).find((item) => item.startsWith(cookieName + "="));
   const token = entry?.slice(cookieName.length + 1);
   return token && /^[a-f0-9]{64}$/.test(token) ? tokenHash(token) : null;
+}
+
+async function replaceSession(db: PoolClient, previousHash: string | null, userId: string,
+  session: ReturnType<typeof newSession>, persistent: boolean) {
+  await db.query("DELETE FROM push_subscriptions WHERE session_hash = $1 AND user_id <> $2", [previousHash, userId]);
+  await db.query("UPDATE push_subscriptions SET session_hash = $2 WHERE session_hash = $1 AND user_id = $3", [previousHash, session.hash, userId]);
+  await db.query("DELETE FROM sessions WHERE token_hash = $1", [previousHash]);
+  await db.query("INSERT INTO sessions (token_hash, user_id, expires_at, persistent) VALUES ($1, $2, $3, $4)", [session.hash, userId, session.expiresAt, persistent]);
 }
 
 function sessionCookie(response: Response, config: AuthConfig, token: string, persistent: boolean) {
@@ -156,7 +165,7 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
   auth.use(originGuard(config));
   const limit = rateLimit(20, 60_000);
 
-  async function mailTransaction<T>(work: (db: PoolClient) => Promise<T>) {
+  async function transaction<T>(work: (db: PoolClient) => Promise<T>) {
     const db = await pool.connect();
     try {
       await db.query("BEGIN");
@@ -169,6 +178,105 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
     } finally {
       db.release();
     }
+  }
+
+  const lifetime = 10 * 60_000;
+  const cookieOptions = { httpOnly: true, secure: config.secure, sameSite: "lax" as const, path: "/" };
+
+  function returnUrl(value: unknown) {
+    if (typeof value === "string" && value.length <= 1000 && /^\/(?![/\\])/.test(value) && !/[\\\s\p{Cc}]/u.test(value)) {
+      const url = new URL(value, config.origin);
+      if (url.origin === config.origin) return url;
+    }
+    return new URL("/", config.origin);
+  }
+
+  for (const provider of providerNames) {
+    const { label, authorize } = socialProviders[provider];
+    const credentials = config.social?.[provider];
+    const cookieName = `${config.secure ? "__Host-" : ""}bookku_${provider}`;
+    const path = `/${provider}`;
+
+    auth.post(path + "/start", limit, (request, response) => {
+      if (!credentials) throw new ApiError(503, "SOCIAL_DISABLED", `${label} 로그인 설정을 확인해 주세요.`);
+      if (request.get("Origin") !== config.origin) {
+        throw new ApiError(403, "SOCIAL_ORIGIN", "앱의 기본 주소에서 소셜 로그인을 시작해 주세요.");
+      }
+      const state = randomBytes(32).toString("hex");
+      const target = returnUrl(request.body?.returnTo);
+      const pending = new URLSearchParams({ state, expires: String(Date.now() + lifetime), target: target.href.slice(config.origin.length) });
+      const url = new URL(authorize);
+      url.search = new URLSearchParams({
+        response_type: "code", client_id: credentials.clientId,
+        redirect_uri: new URL(`/api/auth${path}/callback`, config.origin).href, state,
+      }).toString();
+      if (provider === "google") {
+        const verifier = randomBytes(32).toString("base64url");
+        pending.set("verifier", verifier);
+        url.searchParams.set("scope", "openid");
+        url.searchParams.set("code_challenge", createHash("sha256").update(verifier).digest("base64url"));
+        url.searchParams.set("code_challenge_method", "S256");
+      }
+      response.cookie(cookieName, pending.toString(), { ...cookieOptions, maxAge: lifetime });
+      response.json({ url: url.href });
+    });
+
+    auth.get(path + "/callback", limit, async (request, response) => {
+      response.set("Referrer-Policy", "no-referrer");
+      const login = new URL("/login", config.origin);
+      const fail = (reason: string) => {
+        login.searchParams.set(provider, reason);
+        response.redirect(303, login.href);
+      };
+      if (!credentials) return fail("failed");
+      const entry = request.headers.cookie?.split(";").map((item) => item.trim()).find((item) => item.startsWith(cookieName + "="));
+      let pending: URLSearchParams;
+      try {
+        pending = new URLSearchParams(decodeURIComponent(entry?.slice(cookieName.length + 1) ?? ""));
+      } catch {
+        return fail("expired");
+      }
+      const { state, code, error } = request.query;
+      if (typeof state !== "string" || !/^[a-f0-9]{64}$/.test(state) ||
+          state !== pending.get("state") || !(Number(pending.get("expires")) > Date.now())) {
+        return fail("expired");
+      }
+      response.clearCookie(cookieName, cookieOptions);
+      if (error === "access_denied") return fail("cancelled");
+      if (error || typeof code !== "string" || !code) return fail("failed");
+
+      let identity: Awaited<ReturnType<typeof socialIdentity>>;
+      try {
+        const redirectUri = new URL(`/api/auth${path}/callback`, config.origin).href;
+        identity = await socialIdentity(provider, credentials, redirectUri, code, state, pending.get("verifier") ?? "");
+      } catch {
+        return fail("failed");
+      }
+
+      const { subject, nickname } = identity;
+      const session = newSession();
+      try {
+        await transaction(async (db) => {
+          // Serialize first login for the same provider account before creating a user.
+          await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`social:${provider}:${subject}`]);
+          const result = await db.query<{ id: string }>(`SELECT u.id FROM social_identities i
+            JOIN users u ON u.id = i.user_id WHERE i.provider = $1 AND i.subject = $2 FOR UPDATE OF u`, [provider, subject]);
+          let user = result.rows[0];
+          if (!user) {
+            if (config.registration === false) throw new ApiError(403, "REGISTRATION_DISABLED", "공개 회원가입이 꺼져 있습니다.");
+            const displayName = nickname && validateName(nickname) ? nickname : `${label} 독자`;
+            const created = await db.query<{ id: string }>("INSERT INTO users (display_name) VALUES ($1) RETURNING id", [displayName]);
+            user = created.rows[0];
+            await db.query("INSERT INTO social_identities (provider, subject, user_id) VALUES ($1, $2, $3)", [provider, subject, user.id]);
+          }
+          await replaceSession(db, sessionHash(request, config.cookieName), user.id, session, true);
+        });
+      } catch (error) {
+        return fail(error instanceof ApiError && error.code === "REGISTRATION_DISABLED" ? "registration" : "unavailable");
+      }
+      sessionCookie(response, config, session.token, true);
+      response.redirect(303, returnUrl(pending.get("target")).href);
+    });
   }
 
   auth.post("/register", limit, async (request, response) => {
@@ -185,8 +293,8 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
     const hash = await hashPassword(password as string);
     const send = config.sendMail;
     if (!send && config.secure) throw new ApiError(503, "MAIL_UNAVAILABLE", "회원가입을 잠시 이용할 수 없습니다.");
-    const user = await mailTransaction(async (db) => {
-      const result = await db.query<User>(`INSERT INTO users (email, display_name, password_hash, email_verified_at)
+    const user = await transaction(async (db) => {
+      const result = await db.query<User & { email: string }>(`INSERT INTO users (email, display_name, password_hash, email_verified_at)
         VALUES ($1,$2,$3,CASE WHEN $4::boolean THEN NULL ELSE now() END)
         ON CONFLICT (email) DO NOTHING RETURNING id, email, display_name, role`, [email, (name as string).trim(), hash, !!send]);
       if (!result.rowCount) throw new ApiError(409, "EMAIL_UNAVAILABLE", "이 이메일로 가입할 수 없습니다.");
@@ -202,7 +310,7 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
       if (!send) throw new ApiError(503, "MAIL_UNAVAILABLE", "이메일 요청을 잠시 이용할 수 없습니다.");
       const email = normalizeEmail(request.body?.email);
       if (isEmailAddress(email)) {
-        await mailTransaction(async (db) => {
+        await transaction(async (db) => {
           const { rows: [user] } = await db.query(`SELECT id, email FROM users
             WHERE email = $1 AND (email_verified_at IS NULL) = $2 FOR UPDATE`, [email, purpose === "verify"]);
           if (user) await accountMail(db, user, purpose, config.origin, send);
@@ -218,7 +326,7 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
       }
       const passwordHash = purpose === "reset" ? await hashPassword(password as string) : null;
       const hash = emailTokenHash(token);
-      await mailTransaction(async (db) => {
+      await transaction(async (db) => {
         await db.query(`SELECT id FROM users WHERE id =
           (SELECT user_id FROM email_tokens WHERE token_hash = $1 AND purpose = $2) FOR UPDATE`, [hash, purpose]);
         const { rows: [entry] } = await db.query(`DELETE FROM email_tokens
@@ -255,23 +363,11 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
     const { password_hash, email_verified_at, ...user } = row;
     if (!email_verified_at) throw new ApiError(403, "EMAIL_NOT_VERIFIED", "이메일을 먼저 확인해 주세요.");
     const session = newSession();
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
+    await transaction(async (client) => {
       const latest = await client.query("SELECT id FROM users WHERE id = $1 AND password_hash = $2 FOR UPDATE", [user.id, password_hash]);
       if (!latest.rowCount) throw new ApiError(401, "INVALID_CREDENTIALS", "다시 로그인하세요.");
-      const previousHash = sessionHash(request, config.cookieName);
-      await client.query("DELETE FROM push_subscriptions WHERE session_hash = $1 AND user_id <> $2", [previousHash, user.id]);
-      await client.query("UPDATE push_subscriptions SET session_hash = $2 WHERE session_hash = $1 AND user_id = $3", [previousHash, session.hash, user.id]);
-      await client.query("DELETE FROM sessions WHERE token_hash = $1", [previousHash]);
-      await client.query("INSERT INTO sessions (token_hash, user_id, expires_at, persistent) VALUES ($1, $2, $3, $4)", [session.hash, user.id, session.expiresAt, persistent]);
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+      await replaceSession(client, sessionHash(request, config.cookieName), user.id, session, persistent);
+    });
     sessionCookie(response, config, session.token, persistent);
     response.json({ user });
   });
@@ -304,7 +400,10 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
       throw new ApiError(400, "INVALID_INPUT", "새 비밀번호는 숫자와 특수문자를 포함한 8~128자여야 합니다.");
     }
     const userId: string = response.locals.user.id;
-    const existing = await pool.query<{ password_hash: string }>("SELECT password_hash FROM users WHERE id = $1", [userId]);
+    const existing = await pool.query<{ password_hash: string | null }>("SELECT password_hash FROM users WHERE id = $1", [userId]);
+    if (existing.rows[0]?.password_hash === null) {
+      throw new ApiError(400, "PASSWORD_UNAVAILABLE", "소셜 계정은 해당 로그인 서비스에서 비밀번호를 관리해 주세요.");
+    }
     const oldHash = existing.rows[0]?.password_hash ?? "";
     if (!await matchesPassword(current, oldHash)) throw new ApiError(400, "PASSWORD_MISMATCH", "현재 비밀번호가 올바르지 않습니다.");
     const newHash = await hashPassword(replacement);

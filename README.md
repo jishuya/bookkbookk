@@ -159,6 +159,36 @@ curl -fsS http://127.0.0.1:3300/api/ready
 
 PM2 백엔드가 실행 중이면 프로젝트 루트나 `frontend/`에서 `npm run dev`로 Vite만 켭니다. Vite는 기본으로 PM2 백엔드의 3300번 포트에 연결합니다. 백엔드와 Vite를 함께 띄우는 개발 환경에서는 루트에서 `npm run dev:full`을 사용합니다. 한줄평처럼 새 API와 DB 변경이 포함된 업데이트는 루트에서 `npm run db:migrate && npm run build -w backend && pm2 restart bookkbookk-backend`를 실행해 반영합니다.
 
+### 북끄북끄 전용 Cloudflare Tunnel로 운영 API 연결
+
+북끄북끄의 운영 백엔드는 PM2의 `bookkbookk-production`으로 실행합니다. 로컬 포트는 `5003`, `APP_ORIGIN`은 `https://bookkbookk.netlify.app`입니다. 운영 DB 연결 정보는 루트 `.env`의 `DATABASE_URL` 또는 `backend/.env`에 설정합니다. 이메일 확인과 비밀번호 재설정에는 운영 메일 설정이 필요합니다.
+
+```sh
+NODE_ENV=production npm run db:migrate
+npm run build
+pm2 start ecosystem.config.cjs --only bookkbookk-production
+curl -fsS http://127.0.0.1:5003/api/ready
+```
+
+로컬 관리 방식으로 북끄북끄 전용 터널 `bookkbookk`를 생성합니다. 이 터널의 UUID와 서버에 저장된 전용 자격 증명 파일 경로를 `~/.cloudflared/bookkbookk.yml`에 지정하고, 아래 `ingress` 목록을 사용합니다.
+
+```yaml
+ingress:
+  - hostname: api-bookku.usagain.work
+    path: "^/api/"
+    service: http://127.0.0.1:5003
+  - service: http_status:404
+```
+
+`api-bookku.usagain.work`의 DNS 경로를 `bookkbookk` 터널로 연결하고 터널을 PM2로 실행합니다.
+
+```sh
+pm2 start ecosystem.config.cjs --only bookkbookk-tunnel
+pm2 save
+```
+
+`https://api-bookku.usagain.work/api/ready`가 HTTP 200을 반환하면 Netlify 운영 빌드에 `NETLIFY_API_ORIGIN=https://api-bookku.usagain.work`를 설정합니다. 새 빌드가 게시된 후 `https://bookkbookk.netlify.app/api/ready`와 이메일 로그인을 확인합니다.
+
 ## 버튼 디자인
 
 일반 버튼은 최소 44px, 화면의 주요 행동은 최소 48px입니다. 이전·다음, 도움말, 토스트 닫기 같은 독립 아이콘 버튼은 44×44px을 기준으로 합니다. 모달 닫기 버튼은 기존 바텀시트 디자인인 1.8rem 크기의 연한 베이지 원형 버튼을 공통으로 사용합니다. 두 줄 이상 필요한 문구는 버튼 높이를 늘립니다. 확인 모달의 취소와 확인은 같은 48px 높이로 맞춥니다.

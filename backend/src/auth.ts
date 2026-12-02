@@ -213,7 +213,7 @@ export function createAuthRouter(pool: Pool, config: AuthConfig) {
       if (provider === "google") {
         const verifier = randomBytes(32).toString("base64url");
         pending.set("verifier", verifier);
-        url.searchParams.set("scope", "openid");
+        url.searchParams.set("scope", "openid profile");
         url.searchParams.set("code_challenge", createHash("sha256").update(verifier).digest("base64url"));
         url.searchParams.set("code_challenge_method", "S256");
       }

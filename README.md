@@ -32,6 +32,10 @@ npm run dev:full
 2. `npm run db:migrate`로 스키마를 적용하고 `npm run dev:full`을 실행하세요. `APP_ORIGIN`과 동일한 주소에서 각 로그인 버튼을 테스트하세요. 제공자 앱이 테스트 상태라면 콘솔에서 허용한 테스트 계정으로 로그인하세요.
 3. 처음에는 `users`에 계정이 생기고 제공자 회원 ID가 `social_identities`에 연결됩니다. 기존 계정 ID와 독서 기록은 그대로 유지됩니다. 같은 이메일을 가진 계정이나 서로 다른 제공자의 계정을 자동으로 합치지 않습니다. `REGISTRATION_ENABLED=false`에서는 기존 계정만 소셜 로그인할 수 있습니다.
 
+네이버 개발자 센터의 **내 애플리케이션 → API 설정**에서 **네이버 로그인**을 선택하고 **PC 웹** 환경을 등록합니다. 로컬 서비스 URL은 `http://localhost:5173`, Callback URL은 `http://localhost:5173/api/auth/naver/callback`입니다. Netlify 운영에서는 서비스 URL에 `https://bookkbookk.netlify.app`, Callback URL에 `https://bookkbookk.netlify.app/api/auth/naver/callback`을 사용합니다. 개발 상태라면 콘솔에서 테스트 계정을 등록하세요. 첫 가입 때 표시 이름을 채우려면 제공 정보에 **별명**을 설정하세요. 사용자가 동의한 별명을 표시 이름으로 저장하고, 별명이 없으면 **네이버 독자**를 사용합니다. 이메일과 프로필 사진은 저장하지 않습니다. [네이버 웹 로그인 가이드](https://developers.naver.com/docs/login/web/web.md)
+
+Google Cloud의 **Google Auth Platform → Clients**에서 **웹 애플리케이션** OAuth 클라이언트를 만들고 **승인된 리디렉션 URI**에 로컬 `http://localhost:5173/api/auth/google/callback`과 운영 `https://bookkbookk.netlify.app/api/auth/google/callback`을 등록합니다. OAuth 동의 화면은 **Branding**과 **Audience**에서 설정합니다. Google이 제공한 프로필 이름은 첫 가입 때만 저장합니다. 이름이 없으면 **Google 독자**를 사용합니다. [Google 웹 서버 OAuth 설정](https://developers.google.com/identity/protocols/oauth2/web-server)
+
 카카오 닉네임을 처음 가입할 때 표시 이름으로 사용하려면 카카오 개발자 콘솔의 **카카오 로그인 → 동의항목 → 닉네임**을 설정하세요. 닉네임을 받을 수 없으면 **카카오 독자**를 사용합니다. 가입 뒤 표시 이름은 **마이페이지 → 프로필 수정**에서 관리합니다. [카카오 동의항목 안내](https://developers.kakao.com/docs/ko/kakaologin/prerequisite#consent-items)
 
 ### 개발 데이터베이스

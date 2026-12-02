@@ -46,10 +46,10 @@ export async function socialIdentity(provider: SocialProvider, credentials: Cred
   code: string, state: string, verifier: string) {
   const endpoints = socialProviders[provider];
   const body = new URLSearchParams({
-    grant_type: "authorization_code", client_id: credentials.clientId, client_secret: credentials.clientSecret, code,
+    grant_type: "authorization_code", client_id: credentials.clientId, client_secret: credentials.clientSecret,
+    redirect_uri: redirectUri, code,
   });
   if (provider === "naver") body.set("state", state);
-  else body.set("redirect_uri", redirectUri);
   if (provider === "google") body.set("code_verifier", verifier);
 
   const token = await fetch(endpoints.token, {
@@ -81,7 +81,14 @@ export async function socialIdentity(provider: SocialProvider, credentials: Cred
     }
   } else {
     const data = await identity.json();
-    subject = provider === "naver" ? (data?.resultcode === "00" ? data.response?.id : undefined) : data?.sub;
+    if (provider === "naver") {
+      if (data?.resultcode !== "00") throw new Error("Naver profile request failed");
+      subject = data.response?.id;
+      nickname = data.response?.nickname;
+    } else {
+      subject = data?.sub;
+      nickname = data?.name;
+    }
   }
   if (typeof subject !== "string" || !subject.trim() || subject.length > 255) throw new Error("Invalid social account ID");
   return { subject, nickname: typeof nickname === "string" ? nickname.trim() : undefined };

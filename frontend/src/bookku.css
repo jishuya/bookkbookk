@@ -11,7 +11,7 @@
   --bk-heading-height: 26.8;
   --bk-heading-sign-width: 65;
   --bk-heading-sign-height: 26.5;
-  width: min(100%, 31rem);
+  width: min(100%, var(--bk-shell-width));
   margin: 0 auto;
   min-height: 100dvh;
   display: flex;
@@ -157,11 +157,9 @@ body:has(.bk-shell) { background: #f4dfc6; }
 }
 .bk-shell[data-route="login"] { background: #ffedd6; }
 .bk-shell[data-route="login"] > .bk-content { padding: 0; align-content: stretch; }
-.bk-shell[data-route="login"]:has(.bk-login) { height: 100dvh; }
 .bk-content:has(> .bk-login) {
   display: flex;
   flex-direction: column;
-  min-height: 0;
 }
 .bk-login {
   --login-art: url("../../screen/login.png");
@@ -170,21 +168,13 @@ body:has(.bk-shell) { background: #f4dfc6; }
   display: flex;
   flex-direction: column;
   flex: 1;
-  min-height: 0;
   padding-bottom: env(safe-area-inset-bottom);
   background: radial-gradient(ellipse at 50% 75%, #fff7ec, #ffebd0 85%);
 }
 .bk-login-art {
-  container-type: size;
-  flex: 0 1 calc(1000 * 100cqw / 851);
-  display: grid;
-  place-items: end center;
+  flex: none;
 }
-.bk-login-artwork {
-  container-type: inline-size;
-  width: min(100%, calc(851 * 100cqh / 1000));
-}
-.bk-login-artwork > div, .bk-login-flowers {
+.bk-login-art > div, .bk-login-flowers {
   background-image: var(--login-art);
   background-repeat: no-repeat;
   background-size: 100% auto;
@@ -1376,6 +1366,7 @@ button.bk-story-feature-note[data-quote="true"]::after { content: close-quote; }
 .bk-pager { display: flex; align-items: center; justify-content: center; gap: .7rem; font-weight: 700; }
 .bk-selected-book { display: flex; align-items: center; gap: .6rem; }
 .bk-selected-book .bk-cover, .bk-choose-list .bk-cover { width: 2.5rem; flex: none; }
+.bk-featured-book-modal .bk-sample-cover strong { display: none; }
 .bk-choose-modal.overlay--modal {
   --choose-gutter: max(.75rem, env(safe-area-inset-left), env(safe-area-inset-right));
   width: min(calc(100cqi - 2 * var(--choose-gutter)), 24.5rem);
@@ -1610,6 +1601,7 @@ button.bk-story-feature-note[data-quote="true"]::after { content: close-quote; }
 .bk-reading-cover { position: relative; }
 .bk-reading-list .bk-cover { width: 2.85rem; aspect-ratio: 5 / 7; border-radius: .37rem; }
 .bk-reading-list .bk-cover-muted { filter: none; }
+.bk-reading-picker .bk-sample-cover strong { display: none; }
 .bk-reading-list .bk-choose-book-info > strong { display: block; font-size: var(--text-base); }
 .bk-reading-meta { display: block; margin-bottom: .13rem; color: #856958; font-size: var(--text-sm); }
 .bk-reading-meta > span {

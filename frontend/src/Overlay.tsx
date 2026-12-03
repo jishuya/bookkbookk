@@ -89,11 +89,12 @@ export function Overlay({
     if (!dialog || !container) return;
 
     const center = () => {
-      dialog.style.removeProperty("translate");
+      dialog.style.removeProperty("--overlay-offset-x");
       const bounds = dialog.getBoundingClientRect();
       const target = container.getBoundingClientRect();
       const offset = (target.left + target.right - bounds.left - bounds.right) / 2;
-      dialog.style.translate = `${offset}px 0`;
+      // Insets keep fixed-position toasts anchored to the viewport.
+      dialog.style.setProperty("--overlay-offset-x", `${offset}px`);
     };
 
     center();
@@ -105,7 +106,7 @@ export function Overlay({
       observer.disconnect();
       window.removeEventListener("resize", center);
       window.visualViewport?.removeEventListener("resize", center);
-      dialog.style.removeProperty("translate");
+      dialog.style.removeProperty("--overlay-offset-x");
     };
   }, [centerWithin]);
 

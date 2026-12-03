@@ -72,7 +72,7 @@ export function BookCover({ book, fallbackArt, hideTitle = false, sampleWhenMiss
   }
   if (sample) return <div className="bk-cover bk-sample-cover" style={{ color: sample.titleColor }}>
     <img src={sample.cover} alt="" />
-    <strong>{book.title}</strong>
+    <strong aria-hidden={hideTitle || undefined}>{book.title}</strong>
   </div>;
   if (!url) return <div className="bk-cover bk-cover-placeholder" style={{ background: `linear-gradient(0deg,#ffc993 ${progress ?? 0}%,#fff1d3 ${progress ?? 0}%)` }}>
     <span aria-hidden="true">📖</span>{!hideTitle && <strong>{book.title}</strong>}
@@ -892,7 +892,7 @@ export function FeaturedBookPicker({ onClose, initialSlot }: { onClose: () => vo
           data-selecting={book.id === pendingChange?.bookId || undefined}
           disabled={busy || (!targetSlot && book.featured_slot === null)}
           onClick={() => void change(book)}>
-          <BookCover book={book} hideTitle />
+          <BookCover book={book} hideTitle sampleWhenMissing />
           <span className="bk-choose-book-info">
             <strong>{book.title}</strong>
             <small>{bookPageLabel(book)}{book.total_pages !== null && ` · ${bookPercent(book)}%`}</small>
@@ -928,13 +928,15 @@ export function ReadingBookSearch({ search, onChange }: { search: string; onChan
   </div>;
 }
 
-export function ReadingBookRow({ book, to, fromFavorites = false }: { book: Book; to: string; fromFavorites?: boolean }) {
+export function ReadingBookRow({ book, to, fromFavorites = false, sampleWhenMissing = false }: {
+  book: Book; to: string; fromFavorites?: boolean; sampleWhenMissing?: boolean;
+}) {
   const status = readingStatus(book);
   const percent = bookPercent(book);
   return <Link className="bk-choose-book" data-status={status} to={to}
     state={fromFavorites ? { bookStoryFrom: "/settings" } : undefined} replace={fromFavorites}>
     <span className="bk-reading-cover" aria-hidden="true">
-      <BookCover book={book} hideTitle />
+      <BookCover book={book} hideTitle sampleWhenMissing={sampleWhenMissing} />
       {status === "complete" && <span className="bk-reading-celebration" />}
     </span>
     <span className="bk-choose-book-info">
@@ -981,7 +983,7 @@ function ReadingBookPicker({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="bk-choose-list bk-reading-list" key={filter + ":" + query}>
-        {books.map((book) => <ReadingBookRow key={book.id} book={book} to={`/record/${book.id}`} />)}
+        {books.map((book) => <ReadingBookRow key={book.id} book={book} to={`/record/${book.id}`} sampleWhenMissing />)}
         {!books.length && <p role="status">{data.books.length ? "조건에 맞는 책이 없어요." : "오늘 읽은 책을 먼저 등록해요."}</p>}
       </div>
     </Overlay>

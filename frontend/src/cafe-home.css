@@ -12,6 +12,8 @@
   background: #fffaf4;
 }
 .bk-shell[data-route="home"]:has(.bk-home) {
+  position: relative;
+  isolation: isolate;
   height: 100dvh;
   min-height: 0;
   overflow: clip;
@@ -32,18 +34,6 @@
   min-height: 0;
   grid-template-rows: auto minmax(0, 1fr);
   color: #57341c;
-  position: relative;
-}
-.bk-shell[data-route="home"]:has(.bk-home-room[data-wall="wall-basic"] > .bk-cafe:not([data-hide-wall])) > .bk-page-heading,
-.bk-home:has(.bk-home-room[data-wall="wall-basic"] > .bk-cafe:not([data-hide-wall]))::before {
-  background: url("../../screen/decorate/background/basic.png") center top / cover no-repeat #ffeed4;
-}
-.bk-home:has(.bk-home-room[data-wall="wall-basic"] > .bk-cafe:not([data-hide-wall]))::before {
-  content: "";
-  position: absolute;
-  grid-area: 1 / 1 / 2 / 2;
-  inset: 0 0 -.5cqi;
-  pointer-events: none;
 }
 .bk-shell[data-route="home"]:has(.bk-home[data-hide-awning]) > .bk-page-heading::before,
 .bk-shell[data-route="home"]:has(.bk-home[data-hide-signboard]) > .bk-page-heading > h1,
@@ -127,6 +117,11 @@
   inset: 1px;
   aspect-ratio: auto;
   border-radius: inherit;
+  container-type: inline-size;
+}
+.bk-home-featured-book .bk-cover.bk-sample-cover strong {
+  font-size: min(15cqi, .85rem);
+  white-space: normal;
 }
 .bk-home-featured-ribbon {
   position: absolute;
@@ -200,10 +195,15 @@
   min-height: 0;
   margin-top: .5cqi;
 }
+@property --bk-home-scene-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 .bk-home-scene-frame {
+  --bk-home-scene-width: 100cqw;
   align-self: stretch;
   width: min(100cqw, calc(100cqh / var(--bk-room-height-ratio)));
-  container-type: inline-size;
 }
 .bk-home-scene:has(.bk-room-floor-art[data-floor="floor-basic"])::before {
   content: "";
@@ -218,7 +218,7 @@
   .bk-home .bk-stats.bk-book-stats > div { min-height: 12cqi; }
 }
 
-/* Each shelf image has its rails at different heights. */
+/* Every shelf image uses the rail positions for its two- or three-tier layout. */
 .bk-home-room {
   touch-action: pan-y pinch-zoom;
   --bk-home-floor-fill: max(0px, 100cqh - 100cqi * var(--bk-room-height-ratio));
@@ -243,38 +243,11 @@
   --first-rail: 47%;
   --second-rail: 81%;
 }
-.bk-home-room[data-shelf="shelf-green"][data-shelf-page="display"] {
-  --first-rail: 41%;
-  --second-rail: 77%;
-}
-.bk-home-room[data-shelf="shelf-violet"][data-shelf-page="display"] { --first-rail: 49%; }
 .bk-home-room[data-shelf-page="finished"] {
   --finished-sign-top: 2.5%;
   --first-rail: 37%;
   --second-rail: 60.5%;
   --third-rail: 85%;
-}
-.bk-home-room[data-shelf-page="finished"][data-shelf="shelf-blue"] {
-  --finished-sign-top: 7.5%;
-  --first-rail: 38%;
-  --second-rail: 61%;
-}
-.bk-home-room[data-shelf-page="finished"][data-shelf="shelf-green"] {
-  --finished-sign-top: 6%;
-  --first-rail: 36.5%;
-  --second-rail: 59.5%;
-  --third-rail: 82.5%;
-}
-.bk-home-room[data-shelf-page="finished"][data-shelf="shelf-pink"] {
-  --finished-sign-top: 4.5%;
-  --second-rail: 62%;
-  --third-rail: 86.5%;
-}
-.bk-home-room[data-shelf-page="finished"]:is([data-shelf="shelf-purple"], [data-shelf="shelf-violet"]) {
-  --finished-sign-top: 4%;
-  --first-rail: 38%;
-  --second-rail: 62.5%;
-  --third-rail: 88.5%;
 }
 .bk-editor-preview > .bk-editor-shop {
   position: absolute;
@@ -310,7 +283,6 @@
   bottom: calc(100% - var(--first-rail));
   height: 31cqi;
 }
-.bk-home-shelf-row button.bk-book-rest > span { translate: .7cqi 0; }
 .bk-home-shelf-row[data-rail="2"] { bottom: calc(100% - var(--second-rail)); }
 .bk-home-spine-row {
   --rail: var(--second-rail);
@@ -456,7 +428,7 @@
   place-content: center;
   justify-items: center;
   height: 90%;
-  padding: 0 0 8% 1cqi;
+  padding: 0 0 8%;
   color: #522a16;
   font-size: clamp(1.125rem, 5cqi, 1.5rem);
   font-weight: 700;
@@ -659,11 +631,9 @@
   border-radius: 0;
   background: none;
 }
-.bk-room-interior::before {
+.bk-editor-room::before, .bk-home::before {
   content: "";
   position: absolute;
-  /* Keep the wallpaper continuous behind the preview trim at every breakpoint. */
-  inset: -27cqi calc(-1 * var(--bk-editor-room-bleed)) 0;
   pointer-events: none;
   background-color: color-mix(in srgb, var(--wall-color, #ffe1b7) 82%, #b97439);
   background-image:
@@ -678,18 +648,30 @@
     calc(50% + var(--room-background-x, 0px)) calc(50% + var(--room-background-y, 0px)),
     calc(50% + var(--room-wall-x, 0px)) calc(50% + var(--room-wall-y, 0px)),
     center;
-  background-size: 100cqi 100%, cover, cover, auto, auto;
+  background-size: var(--bk-wall-shade-width, 100cqi) 100%, cover, cover, auto, auto;
   background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
 }
-.bk-room-interior:has(> .bk-cafe[data-room-background]:not([data-hide-background]))::before {
-  background-size: 100cqi 100%, 84% 75%, cover, auto, auto;
+.bk-editor-room::before {
+  inset: -27cqi calc(-1 * var(--bk-editor-room-bleed)) 0;
 }
-.bk-room-interior:has(> .bk-cafe[data-hide-wall])::before {
+.bk-home::before {
+  /* Use the shell as one canvas behind the heading, stats and room. */
+  inset: 0;
+  z-index: -1;
+  --bk-wall-shade-width: 100%;
+}
+.bk-editor-room:has(> .bk-cafe[data-room-background]:not([data-hide-background]))::before,
+.bk-home[data-room-background]:not([data-hide-background])::before {
+  background-size: var(--bk-wall-shade-width, 100cqi) 100%, 84% 75%, cover, auto, auto;
+}
+.bk-editor-room:has(> .bk-cafe[data-hide-wall])::before, .bk-home[data-hide-wall]::before {
   --bk-preview-wall-art: none;
   --bk-preview-wall-pattern: none;
   background-color: #f1d1ac;
 }
-.bk-room-interior:has(> .bk-cafe[data-hide-background])::before { --bk-preview-background-art: none; }
+.bk-editor-room:has(> .bk-cafe[data-hide-background])::before, .bk-home[data-hide-background]::before {
+  --bk-preview-background-art: none;
+}
 .bk-room-scene .bk-room-trim {
   translate: -50% 3.8cqi;
 }
@@ -779,17 +761,23 @@
   overflow: visible;
 }
 .bk-home-room {
-  /* Let only the area below the room continue behind the rounded navigation. */
-  clip-path: inset(0 0 calc(-1 * var(--bk-home-floor-fill) - 1.85rem));
+  /* Extend the surfaces to the scene edges when the furniture is scaled down. */
+  --bk-home-side-inset: calc((100% - var(--bk-home-scene-width)) / 2);
+  clip-path: inset(0 var(--bk-home-side-inset) calc(-1 * var(--bk-home-floor-fill) - 1.85rem));
 }
 .bk-home-room .bk-room-floor-art:not([data-floor="floor-basic"]) {
   --bk-floor-extension: calc(var(--bk-home-floor-fill) + 1.85rem);
+  inset-inline-start: 50%;
+  width: calc(var(--bk-home-scene-width) / var(--bk-preview-art-scale));
+  max-width: none;
   bottom: calc(var(--furniture-offset) - var(--bk-room-button-space) * 1cqi - var(--bk-floor-extension));
   height: calc((30 + var(--bk-room-button-space)) * 1cqi + var(--bk-floor-extension));
+  translate: calc(-50% + var(--room-floor-x, 0px)) var(--room-floor-y, 0px);
   transform-origin: center top;
 }
 .bk-home-room .bk-room-floor-art[data-floor="floor-basic"] {
   --bk-floor-extension: calc(var(--bk-home-floor-fill) + 1.85rem);
+  width: calc(1.25 * var(--bk-home-scene-width) / var(--bk-preview-art-scale));
 }
 .bk-room-scene .bk-room-art-light {
   top: 4.92cqi;
@@ -1055,10 +1043,8 @@
 }
 .bk-editor-items {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: calc((100% - .8rem) / 3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: .4rem;
-  overflow-x: auto;
   padding: .4rem .4rem .3rem;
 }
 .bk-editor-items button {
@@ -1072,6 +1058,7 @@
   background: #fff4e4;
   font-size: .75rem;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 .bk-editor-items button[aria-pressed="true"] {
   border-color: #e96b58;

@@ -49,6 +49,7 @@
   --danger: #b91c1c;
   --layer-navigation: 10;
   --layer-notification: 30;
+  --bk-shell-width: 31rem;
   --button-size: 2.75rem;
   --filter-button-size: 1.75rem;
   --button-primary-size: 3rem;
@@ -197,9 +198,11 @@
 
 .toast-stack {
   position: fixed;
-  inset-inline-end: max(1rem, env(safe-area-inset-right));
+  left: env(safe-area-inset-left);
+  right: env(safe-area-inset-right);
   inset-block-end: max(1rem, env(safe-area-inset-bottom));
-  width: min(calc(100% - 2rem), 26rem);
+  max-width: var(--bk-shell-width);
+  margin-inline: auto;
   z-index: var(--layer-notification);
   display: grid;
   gap: 0.5rem;
@@ -265,7 +268,7 @@ body:has(.bk-nav) .toast-stack {
 }
 
 .overlay {
-  inset: 0;
+  inset: 0 calc(-1 * var(--overlay-offset-x, 0px)) 0 var(--overlay-offset-x, 0px);
   margin: auto;
   width: min(calc(100% - 2rem), 34rem);
   max-height: none;

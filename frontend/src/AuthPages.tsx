@@ -59,11 +59,9 @@ function LoginLanding({ canRegister, target }: { canRegister: boolean; target: s
   return <section className="bk-login">
     <h1 className="sr-only">로그인</h1>
     <div className="bk-login-art" role="img" aria-label="북끄북끄 Bookku Bookku. 책을 읽고, 내 스타일대로 끄적여요.">
-      <div className="bk-login-artwork">
-        <div className="bk-login-logo" />
-        <div className="bk-login-tagline" />
-        <div className="bk-login-character" />
-      </div>
+      <div className="bk-login-logo" />
+      <div className="bk-login-tagline" />
+      <div className="bk-login-character" />
     </div>
     <div className="bk-login-actions">
       {socialButtons.map((option) => <button key={option.provider} type="button" className="bk-login-option"

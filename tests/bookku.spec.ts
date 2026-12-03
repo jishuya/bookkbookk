@@ -46,6 +46,18 @@ test("separates the home display from the finished-book shelves", async ({ page 
   await page.goto("/");
   const room = page.getByRole("region", { name: "북카페 책장" });
   const shelf = room.locator(".bk-home-shelf");
+  await expect(room).toBeVisible();
+  await expect.poll(() => room.evaluate((element) => {
+    const shell = element.closest(".bk-shell")!;
+    const wallpaper = getComputedStyle(shell.querySelector(".bk-home")!, "::before");
+    return {
+      wallpaper: wallpaper.backgroundImage.includes("/basic"),
+      inset: wallpaper.inset,
+      heading: getComputedStyle(shell.querySelector(".bk-page-heading")!).backgroundImage,
+      room: getComputedStyle(element, "::before").backgroundImage,
+      cafe: getComputedStyle(element.querySelector(".bk-cafe")!).backgroundColor,
+    };
+  })).toEqual({ wallpaper: true, inset: "0px", heading: "none", room: "none", cafe: "rgba(0, 0, 0, 0)" });
   await expect(room.locator(".bk-room-art-plant")).toHaveCount(0);
   await expect(room.locator(".bk-room-art-light")).toBeVisible();
   await expect.poll(() => room.evaluate((element) => {
@@ -75,7 +87,7 @@ test("separates the home display from the finished-book shelves", async ({ page 
   const rests = firstRow.locator("button.bk-home-add.bk-book-rest");
   await expect(rests).toHaveText(["+대표책추가", "+대표책추가"]);
   await expect(firstRow.getByRole("link", { name: "책 1, 100% 읽음" })).toBeVisible();
-  await expect(firstRow.locator(".bk-cover strong")).toHaveCount(0);
+  await expect(firstRow.locator(".bk-sample-cover strong")).toHaveText("책 1");
   await expect(firstRow.getByText("책 보기")).toHaveCount(0);
   const editButtons = firstRow.getByRole("button", { name: /수정하기$/ });
   await expect(editButtons).toHaveCount(1);
@@ -94,8 +106,20 @@ test("separates the home display from the finished-book shelves", async ({ page 
   await expect(editPicker.getByRole("combobox")).toHaveCount(0);
   const alreadyFeatured = editPicker.getByRole("button", { name: /^책 1 / });
   await expect(alreadyFeatured).toHaveAttribute("data-selected", "true");
+  await expect(editPicker.getByRole("button", { name: /^책 4 / }).locator(".bk-cover img").first())
+    .toHaveAttribute("src", "/icons/icon-192.png");
+  const sampleCover = editPicker.getByRole("button", { name: /^책 2 / }).locator(".bk-sample-cover img");
+  await expect(sampleCover).toHaveAttribute("src", /-cover.*\.webp$/);
+  const sampleCoverUrl = (await sampleCover.getAttribute("src"))!;
   await alreadyFeatured.click();
-  await expect(page.getByText("이미 대표책으로 지정된 책이에요. 다른 책을 골라 주세요.")).toBeVisible();
+  const featuredToast = editPicker.locator(".feedback-toast")
+    .filter({ hasText: "이미 대표책으로 지정된 책이에요. 다른 책을 골라 주세요." });
+  await expect(featuredToast).toBeVisible();
+  await expect.poll(() => featuredToast.evaluate((element) => {
+    const toast = element.getBoundingClientRect();
+    const shell = document.querySelector(".bk-shell")!.getBoundingClientRect();
+    return Math.max(Math.abs(toast.left - shell.left), Math.abs(toast.right - shell.right));
+  })).toBeLessThan(1);
   await expect(editPicker).toBeVisible();
   await expect(editPicker.getByRole("button", { name: "뒤로", exact: true })).toHaveCount(0);
   await editPicker.getByRole("button", { name: "닫기", exact: true }).click();
@@ -113,7 +137,9 @@ test("separates the home display from the finished-book shelves", async ({ page 
   await search.fill("ㅊ 2");
   await editPicker.getByRole("button", { name: /^책 2 / }).click();
   await expect(editPicker).toHaveCount(0);
-  await expect(secondRow.getByRole("link", { name: "책 2, 100% 읽음" })).toBeVisible();
+  const featuredSample = secondRow.getByRole("link", { name: "책 2, 100% 읽음" });
+  await expect(featuredSample).toBeVisible();
+  await expect(featuredSample.locator(".bk-sample-cover img")).toHaveAttribute("src", sampleCoverUrl);
   await expect(secondRow.getByRole("button", { name: "대표 책 6번 추가" })).toHaveCount(0);
   await secondRow.getByRole("button", { name: "책 2 수정하기" }).click();
   await editPicker.getByRole("button", { name: "이 자리 비우기" }).click();
@@ -139,7 +165,7 @@ test("separates the home display from the finished-book shelves", async ({ page 
   await swipe("left");
   await expect(room.getByText("완독책장 1/2")).toBeVisible();
   await expectArrowsCentered("왼쪽 책장");
-  await expect.poll(shelfArt).toMatch(/mint02-unlit(?:-[^/]+)?\.webp/);
+  await expect.poll(shelfArt).toMatch(/mint02(?:-[^/]+)?\.png/);
   const finishedLabel = room.getByRole("heading", { name: "Reader의 완독도서들" });
   await expect(finishedLabel).toBeVisible();
   await expect(finishedLabel).toHaveCSS("font-size", signFontSize);
@@ -175,7 +201,7 @@ test("separates the home display from the finished-book shelves", async ({ page 
   await expect(displayLabel).toBeVisible();
   await swipe("right");
   await expect(room.getByText("완독책장 2/2")).toBeVisible();
-  await expect.poll(shelfArt).toMatch(/mint02-unlit(?:-[^/]+)?\.webp/);
+  await expect.poll(shelfArt).toMatch(/mint02(?:-[^/]+)?\.png/);
   await expect(room.locator(".bk-home-spine")).toHaveCount(1);
   await expect(room.getByRole("group", { name: "완독 책장 1단" }).getByRole("link")).toHaveText(["책 37"]);
   await swipe("right");
@@ -960,8 +986,11 @@ test("opens the cafe editor before the shop and saves an owned furniture preview
   await editorCategories.getByRole("button", { name: "책장", exact: true }).click();
   const shelfImage = page.locator(".bk-room-shelf");
   await expect(shelfImage).toHaveCSS("background-image", /basic01/);
-  await page.getByRole("button", { name: "딸기 핑크", exact: true }).click();
+  const pinkShelfOption = page.getByRole("button", { name: "딸기 핑크", exact: true });
+  const pinkShelfThumbnail = await pinkShelfOption.locator("img").evaluate((image: HTMLImageElement) => image.src);
+  await pinkShelfOption.click();
   await expect(shelfImage).toHaveCSS("background-image", /pink01/);
+  await expect(shelfImage).toHaveCSS("background-image", `url("${pinkShelfThumbnail}")`);
   await page.getByRole("link", { name: "상점", exact: true }).click();
   await expect(page).toHaveURL(/\/decorate\/shop$/);
   await expect(page.getByRole("button", { name: "구매하기", exact: true })).toHaveCount(1);
@@ -1030,12 +1059,12 @@ test("opens the cafe editor before the shop and saves an owned furniture preview
   await page.getByRole("button", { name: "지금 모습 저장하기" }).click();
   await expect(page.getByText("북카페를 꾸몄어요.")).toBeVisible();
   await page.getByRole("link", { name: "상점", exact: true }).click();
-  await page.getByRole("link", { name: "내 북카페로 GO!", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: "북카페 미리보기 Go!", exact: true }).click();
+  await expect(page).toHaveURL(/\/decorate$/);
+  await expect(page.getByRole("heading", { name: "미리보기", exact: true })).toBeVisible();
   await expect(awning).toBeVisible();
   await expect(awning).toHaveAttribute("src", /awning-basic/);
-  await expect(page.locator(".bk-home-shelf")).toHaveCSS("background-image", /pink01/);
-  await page.getByRole("navigation").getByRole("link", { name: "꾸미기" }).click();
+  await expect(shelfImage).toHaveCSS("background-image", /pink01/);
   await editorCategories.getByRole("button", { name: "테이블", exact: true }).click();
   await page.getByRole("button", { name: "원목 테이블", exact: true }).click();
   const table = roomPreview.locator('.bk-room-art-table[data-furniture="table-basic"]');

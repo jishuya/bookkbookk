@@ -17,6 +17,7 @@ import pinkShelf from "./assets/bookku/shelf-pink.webp";
 import coinIcon from "./assets/bookku/home-icon-coin.webp";
 import shopIcon from "./assets/bookku/nav-shop.webp";
 import openBookIcon from "./assets/bookku/stat-icon-open-book.webp";
+import furniturePurchaseArt from "./assets/bookku/modal-furniture-purchase.webp";
 import basicShopShelf from "../../screen/decorate/bookshelf/basic02.png";
 import blueShopShelf from "../../screen/decorate/bookshelf/blue02.png";
 import pinkShopShelf from "../../screen/decorate/bookshelf/pink02.png";
@@ -24,13 +25,16 @@ import mintShelf from "../../screen/decorate/bookshelf/mint02.png";
 import purpleShelf from "../../screen/decorate/bookshelf/purple02.png";
 import basicLight from "../../screen/decorate/bookshelf/light01.png";
 import basicDisplayShelf from "../../screen/decorate/bookshelf/basic01.png";
-import blueDisplayShelf from "../../screen/decorate/bookshelf/blue01.png";
-import greenDisplayShelf from "../../screen/decorate/bookshelf/green01.png";
-import pinkDisplayShelf from "../../screen/decorate/bookshelf/pink01.png";
-import mintDisplayShelf from "../../screen/decorate/bookshelf/mint01.png";
-import purpleDisplayShelf from "../../screen/decorate/bookshelf/purple01.png";
-import greenFinishedShelf from "../../screen/decorate/bookshelf/green02-unlit.webp";
-import mintFinishedShelf from "../../screen/decorate/bookshelf/mint02-unlit.webp";
+import blueDisplayShelf from "../../screen/decorate/bookshelf/aligned/blue01.png";
+import greenDisplayShelf from "../../screen/decorate/bookshelf/aligned/green01.png";
+import pinkDisplayShelf from "../../screen/decorate/bookshelf/aligned/pink01.png";
+import mintDisplayShelf from "../../screen/decorate/bookshelf/aligned/mint01.png";
+import purpleDisplayShelf from "../../screen/decorate/bookshelf/aligned/purple01.png";
+import blueFinishedShelf from "../../screen/decorate/bookshelf/aligned/blue02.png";
+import greenFinishedShelf from "../../screen/decorate/bookshelf/aligned/green02.png";
+import pinkFinishedShelf from "../../screen/decorate/bookshelf/aligned/pink02.png";
+import mintFinishedShelf from "../../screen/decorate/bookshelf/aligned/mint02.png";
+import purpleFinishedShelf from "../../screen/decorate/bookshelf/aligned/purple02.png";
 import basicWallpaper from "../../screen/decorate/background/basic.png";
 import flowerWallpaper from "../../screen/decorate/background/flower.png";
 import greenWallpaper from "../../screen/decorate/background/green.png";
@@ -43,6 +47,15 @@ import "./cafe-home.css";
 const furnitureImages = import.meta.glob<string>("./assets/bookku/decorate/*.webp", { eager: true, query: "?url", import: "default" });
 const catalogImages = import.meta.glob<string>("./assets/bookku/decorate/catalog/*.webp", { eager: true, query: "?url", import: "default" });
 const categoryIcons = import.meta.glob<string>("./assets/bookku/decorate/tabs/*.webp", { eager: true, query: "?url", import: "default" });
+const themedShelfImages = import.meta.glob<string>([
+  "../../screen/decorate/bookshelf/aligned/*-*01.png",
+  "../../screen/decorate/bookshelf/storybook/*01.png",
+], {
+  eager: true, query: "?url", import: "default",
+});
+const themedShelves = new Map(Object.entries(themedShelfImages).map(([path, image]) => [
+  `shelf-${path.split("/").at(-1)!.replace(/01\.png$/, "")}`, image,
+]));
 const defaultFurniture = {
   shelf: "shelf-basic", sofa: "sofa-basic", table: "table-basic",
   wall: "wall-basic", rug: "rug-basic", decor: "decor-basic",
@@ -79,10 +92,32 @@ const displayShelves = new Map([
   ["shelf-green", greenDisplayShelf],
   ["shelf-purple", mintDisplayShelf],
   ["shelf-violet", purpleDisplayShelf],
+  ...themedShelves,
 ]);
-const finishedShelves = new Map(shopShelves);
-finishedShelves.set("shelf-green", greenFinishedShelf);
-finishedShelves.set("shelf-purple", mintFinishedShelf);
+function displayShelfImage(id: string) {
+  return displayShelves.get(id) ?? furnitureImage(id) ?? basicDisplayShelf;
+}
+const themedFinishedShelfImages = import.meta.glob<string>([
+  "../../screen/decorate/bookshelf/aligned/*-*02.png",
+  "../../screen/decorate/bookshelf/storybook/*02.png",
+], {
+  eager: true, query: "?url", import: "default",
+});
+const finishedShelves = new Map([
+  ["shelf-basic", basicShopShelf],
+  ["shelf-blue", blueFinishedShelf],
+  ["shelf-green", greenFinishedShelf],
+  ["shelf-pink", pinkFinishedShelf],
+  ["shelf-purple", mintFinishedShelf],
+  ["shelf-violet", purpleFinishedShelf],
+  ...Object.entries(themedFinishedShelfImages).map(([path, image]): [string, string] => [
+    `shelf-${path.split("/").at(-1)!.replace(/02\.png$/, "")}`, image,
+  ]),
+]);
+
+function shopShelfImage(id: string) {
+  return shopShelves.get(id) ?? themedShelves.get(id);
+}
 
 const shelfOrder = new Map(["shelf-basic", "shelf-blue", "shelf-pink", "shelf-purple", "shelf-violet", "shelf-green"].map((id, index) => [id, index]));
 const hiddenShopItems = new Set(["awning-pink", "background-home", "decor-home", "ornament-none", "sofa-basic"]);
@@ -193,7 +228,7 @@ export function CafeRoom({ draftRoom, hidden, interactive = true, showBooks = tr
   const shelfId = room.shelf ?? defaultFurniture.shelf;
   const shelfImage = finishedShelf
     ? finishedShelves.get(shelfId) ?? basicShopShelf
-    : displayShelves.get(shelfId) ?? furnitureImage(shelfId) ?? basicDisplayShelf;
+    : displayShelfImage(shelfId);
   const wall = room.wall ?? defaultFurniture.wall;
   const floorId = room.floor ?? defaultFurniture.floor;
   const ornament = room.ornament;
@@ -295,8 +330,6 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
   const spineRows = Array.from({ length: spineRowsPerShelf }, (_, index) => rows[firstRow + index] ?? []);
 
   return <section className="bk-home-room bk-room-scene bk-room-interior" aria-label="북카페 책장"
-    style={{ "--wall-color": data.furniture.find((item) => item.id === (data.room.wall ?? defaultFurniture.wall))?.color } as CSSProperties}
-    data-wall={data.room.wall ?? defaultFurniture.wall}
     data-shelf={data.room.shelf ?? defaultFurniture.shelf}
     data-shelf-page={isDisplay ? "display" : "finished"}
     onTouchStart={(event) => {
@@ -324,7 +357,7 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
               {book ? <>
                 <Link className="bk-home-add bk-book-rest bk-home-featured-book" to={`/books/${book.id}`}
                   state={{ bookStoryFrom: "/" }} aria-label={book.total_pages === null ? book.title : `${book.title}, ${bookPercent(book)}% 읽음`}>
-                  <BookCover book={book} hideTitle />
+                  <BookCover book={book} hideTitle sampleWhenMissing />
                   {storyRecommendationText(book) && <span className="bk-home-featured-ribbon"
                     data-ribbon={storyRibbonColor(book)} aria-hidden="true" />}
                 </Link>
@@ -395,8 +428,13 @@ export function Cafe() {
   const heading = document.querySelector(".bk-shell > .bk-page-heading");
   const [choosing, setChoosing] = useState<number | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  return <div className="bk-home" style={roomArt(data.room, { ...defaultFurniturePositions, ...data.roomPositions })}
-    data-hide-awning={hidden.includes("awning") || undefined} data-hide-signboard={hidden.includes("signboard") || undefined}>
+  return <div className="bk-home" style={{
+    ...roomArt(data.room, { ...defaultFurniturePositions, ...data.roomPositions }),
+    "--wall-color": data.furniture.find((item) => item.id === placedFurniture(data.room, "wall"))?.color,
+  } as CSSProperties}
+    data-hide-awning={hidden.includes("awning") || undefined} data-hide-signboard={hidden.includes("signboard") || undefined}
+    data-hide-wall={hidden.includes("wall") || undefined} data-hide-background={hidden.includes("background") || undefined}
+    data-room-background={data.room.background || undefined}>
     {heading && createPortal(<RoomTrim room={data.room} hidden={hidden} />, heading)}
     <div className="bk-home-summary">
       <BookStats home />
@@ -575,7 +613,7 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
 
   const entries = data.furniture.filter((item) => item.category === category &&
     (shop ? !hiddenShopItems.has(item.id)
-      && (category !== "shelf" || shopShelves.has(item.id))
+      && (category !== "shelf" || shopShelfImage(item.id) !== undefined)
       && (category !== "decor" || item.attendance_required === 0) : item.owned));
   if (category === "shelf") entries.sort((left, right) =>
     (shelfOrder.get(left.id) ?? shelfOrder.size) - (shelfOrder.get(right.id) ?? shelfOrder.size));
@@ -589,7 +627,12 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
         toast.info(`${Math.abs(remaining)}코인이 더 필요해요.`);
         return;
       }
-      if (!await askConfirm({ title: "가구를 구매할까요?", message: `${item.name} · ${item.price}코인 · 구매 후 ${remaining}코인`, confirmText: "구매하기" })) return;
+      if (!await askConfirm({
+        title: "가구를 구매할까요?",
+        message: `${item.name} · ${item.price}코인 · 구매 후 ${remaining}코인`,
+        confirmText: "구매하기",
+        illustrationSrc: furniturePurchaseArt,
+      })) return;
       await save("furniture/buy", { item: item.id });
       toast.success("내 가구에 추가했어요.");
     } catch (cause) { toast.error((cause as Error).message); }
@@ -713,7 +756,7 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
         <div className="bk-editor-items">{entries.map((item) => {
           const placed = !hidden.has(category) && item.id === placedFurniture(draftRoom, category);
           return <button key={item.id} type="button" aria-pressed={placed} disabled={busy} onClick={() => setPlacement(item, !placed)}>
-            <FurnitureArt id={item.id} color={item.color} />
+            <FurnitureArt id={item.id} color={item.color} image={category === "shelf" ? displayShelfImage(item.id) : undefined} />
             <span>{item.name}</span>
           </button>;
         })}</div>
@@ -736,8 +779,8 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
           {item.owned ? "꾸미기에서 이 가구를 배치할 수 있어요." : "출석 조건을 채우면 내 가구에 자동으로 추가돼요."}
         </p>}
         {item.attendance_required ? <div className="bk-product-reward-art">
-          <FurnitureArt id={item.id} color={item.color} image={shopShelves.get(item.id)} />
-        </div> : <FurnitureArt id={item.id} color={item.color} image={shopShelves.get(item.id)} />}
+          <FurnitureArt id={item.id} color={item.color} image={shopShelfImage(item.id)} />
+        </div> : <FurnitureArt id={item.id} color={item.color} image={shopShelfImage(item.id)} />}
         {(item.owned || !item.attendance_required) && <div className="bk-product-actions">
           <p className="bk-product-status">{item.owned ? "✓ 보유 중" : <><img src={coinIcon} alt="" />{item.price}</>}</p>
           {item.owned ? <Link className="bk-chip" to="/decorate" state={{ previewItem: item.id }}>미리보기</Link> :
@@ -749,8 +792,8 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
   return <>
     <div className="bk-cafe-greeting bk-shop-greeting">
       <img className="bk-counter" src={counter} alt="" />
-      <Link className="bk-shop-greeting-message" to="/">
-        내 북카페로 GO!
+      <Link className="bk-shop-greeting-message" to="/decorate">
+        북카페 미리보기 Go!
       </Link>
       <span className="bk-coin"><img src={coinIcon} alt="보유 코인" /><strong>{data.coins.toLocaleString("ko-KR")}</strong></span>
     </div>

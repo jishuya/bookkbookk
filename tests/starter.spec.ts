@@ -78,8 +78,9 @@ test("forms, feedback, nested dialogs, history, and API states", async ({ page }
   await page.getByRole("button", { name: "알림창", exact: true }).click();
   const alert = page.getByRole("dialog", { name: "요청 출처를 확인할 수 없습니다." });
   await expect(alert).toBeVisible();
-  await expect(alert.locator("img")).toHaveJSProperty("complete", true);
-  await expect.poll(() => alert.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  const alertArt = alert.locator(".feedback-modal-art");
+  await expect(alertArt).toHaveJSProperty("complete", true);
+  await expect.poll(() => alertArt.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await alert.getByRole("button", { name: "확인", exact: true }).click();
   await expect(alert).toHaveCount(0);
 

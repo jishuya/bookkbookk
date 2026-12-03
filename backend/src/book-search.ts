@@ -14,6 +14,11 @@ function field(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function libraryCoverUrl(value: unknown) {
+  const url = field(value).replace(/^http:\/\/(www\.)?nl\.go\.kr(?=\/)/i, "https://$1nl.go.kr");
+  return bookCoverUrl(url);
+}
+
 export async function searchBooks(query: string, page: number) {
   const key = process.env.NLK_ISBN_API_KEY?.trim();
   if (!key) throw new ApiError(503, "BOOK_SEARCH_UNAVAILABLE", "지금은 책 검색을 사용할 수 없어요. 직접 등록할 수 있어요.");
@@ -47,7 +52,7 @@ export async function searchBooks(query: string, page: number) {
         title, author: field(row.AUTHOR), publisher: field(row.PUBLISHER),
         edition: field(row.EDITION_STMT), format: field(row.FORM), isbn: field(row.EA_ISBN),
         pages: pages >= 1 && pages <= 100000 ? pages : null,
-        coverUrl: bookCoverUrl(row.TITLE_URL),
+        coverUrl: libraryCoverUrl(row.TITLE_URL),
       }];
     });
     return { books, hasMore: page * 10 < total };

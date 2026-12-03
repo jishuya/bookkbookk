@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { LoadingState } from "./page-state";
 import { trackOverlay } from "./overlay-history";
 import { BackButton, Button } from "./ui";
 
@@ -163,6 +164,6 @@ export function Overlay({
 
 export function LoadingOverlay({ title = "작업 중" }: { title?: string }) {
   return <Overlay title={title} busy closeButton={false} onClose={() => {}}>
-    <p role="status">잠시 기다려 주세요.</p>
+    <LoadingState>잠시 기다려 주세요.</LoadingState>
   </Overlay>;
 }

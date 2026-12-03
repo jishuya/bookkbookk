@@ -4,7 +4,7 @@ import { request } from "./api";
 import { authWrite, useAuth } from "./auth";
 import { BookkuContext, type BookkuData } from "./bookku-data";
 import { BackButton } from "./ui";
-import { OfflineNotice, PageBoundary } from "./page-state";
+import { LoadingState, OfflineNotice, PageBoundary } from "./page-state";
 import { clearStaleOverlayEntry } from "./overlay-history";
 import homeIcon from "./assets/bookku/nav-home.webp";
 import booksIcon from "./assets/bookku/nav-books.webp";
@@ -133,7 +133,7 @@ export function ReadingData() {
         }}>다시 시도</button>
       </section>
     </div>
-    : <p className="bk-card" role="status">북카페를 열고 있어요…</p>;
+    : <LoadingState className="bk-card">북카페를 열고 있어요…</LoadingState>;
 
   return <BookkuContext.Provider value={{ data, save: async <T,>(endpoint: string, body: object) => {
     const result = await request<T>(`/api/bookku/${endpoint}`, {

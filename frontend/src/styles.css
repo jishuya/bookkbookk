@@ -690,3 +690,60 @@ body:has(.bk-nav) .toast-stack {
   border-top: 0;
   padding: .9rem 1.25rem 1rem;
 }
+
+.bk-loading-state {
+  display: flex;
+  align-items: center;
+  gap: .6em;
+}
+
+.bk-spinner {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 1.35em;
+  block-size: 1.35em;
+}
+
+.bk-loading-state .bk-spinner {
+  color: var(--accent);
+  font-size: 1.2em;
+}
+
+.bk-spinner::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  border: 1.5px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-block-start-color: currentColor;
+  border-radius: 50%;
+  animation: bk-spinner-turn .9s linear infinite;
+}
+
+.bk-spinner-book {
+  display: flex;
+  inline-size: 57%;
+  block-size: 41%;
+}
+
+.bk-spinner-book::before,
+.bk-spinner-book::after {
+  flex: 1;
+  content: "";
+  border: 1px solid currentColor;
+  border-radius: 1px 3px 0 1px;
+}
+
+.bk-spinner-book::after {
+  border-inline-start: 0;
+  border-radius: 3px 1px 1px 0;
+}
+
+@keyframes bk-spinner-turn {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bk-spinner::before { animation: none; }
+}

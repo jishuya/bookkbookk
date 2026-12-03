@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { LoadingState } from "./page-state";
 import { Overlay } from "./Overlay";
 import { request } from "./api";
 import { localDay } from "./bookku-data";
@@ -47,7 +48,7 @@ export function PastExhibitions({ onClose }: { onClose: () => void }) {
           </li>)}
         </ul>
       </details>)}
-      {loading && <p role="status">지난 전시를 불러오고 있어요.</p>}
+      {loading && <LoadingState>지난 전시를 불러오고 있어요.</LoadingState>}
       {error && <p role="alert">{error} <button className="action-button" type="button" onClick={() => loadPage(load.before)}>다시 시도</button></p>}
       {!loading && !error && (next
         ? <button className="action-button" type="button" onClick={() => loadPage(next)}>이전 전시 더 보기</button>

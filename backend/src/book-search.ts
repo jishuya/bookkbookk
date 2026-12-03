@@ -14,9 +14,14 @@ function field(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function libraryCoverUrl(value: unknown) {
-  const url = field(value).replace(/^http:\/\/(www\.)?nl\.go\.kr(?=\/)/i, "https://$1nl.go.kr");
-  return bookCoverUrl(url);
+export function libraryCoverUrl(value: unknown) {
+  const coverUrl = bookCoverUrl(field(value).replace(/^http:\/\/(www\.)?nl\.go\.kr(?=\/)/i, "https://$1nl.go.kr"));
+  if (!coverUrl) return null;
+  const { hostname, pathname } = new URL(coverUrl);
+  // This ISBN API image returns the library logo for ISBN 9788955823509.
+  if ((hostname === "www.nl.go.kr" || hostname === "nl.go.kr") &&
+    pathname === "/seoji/fu/ecip/dbfiles/CIP_FILES_TBL/5337362_3.jpg") return null;
+  return coverUrl;
 }
 
 export async function searchBooks(query: string, page: number) {

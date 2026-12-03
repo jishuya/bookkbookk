@@ -85,26 +85,12 @@ Google Cloud의 **Google Auth Platform → Clients**에서 **웹 애플리케이
 - 내 기록에서 월간 달력의 날짜를 선택하면 해당 날짜의 독서 기록을 볼 수 있습니다. 페이지 맨 위에서 월별 출석·쪽수·완독 수를 확인할 수 있습니다.
 - 코인은 한국 시간 기준 하루 첫 독서 10개, 새로 읽은 10쪽당 1개(하루 최대 5개), 하루 첫 감상 5개, 첫 완독 10개(하루 최대 2권)를 지급합니다. 생각 노트·글귀·그림·사진이 감상일에 포함됩니다. 도서 검색에서 ISBN이 있는 책을 고르면 같은 ISBN으로 등록된 책을 안내합니다. 기록 수정으로 이미 받은 코인과 가구는 유지되며 이전 날짜의 수정은 오늘 코인을 발생시키지 않습니다. 개발 DB의 새 기능은 루트에서 `npm run db:migrate`를 실행해 적용합니다.
 - 성장 단계 기준은 누적 독서일·감상일 각각 3·1일, 7·3일, 15·6일, 30·12일, 60·24일입니다. 기존 출석 단계와 달성한 성장 단계는 보존됩니다. 출석 선물은 누적 독서일 기준으로 계속 지급합니다.
-- 꾸미기 미리보기와 홈 추천 책장은 2단 `01.png`, 홈 완독 책장은 3단 `02.png`를 사용합니다. 책장 이미지의 캔버스는 기본 원목 책장과 동일한 1199 × 1312px이며, 두 배치의 간판과 선반 위치는 각각 공통입니다. 상점은 테마별 상품 이미지를 표시합니다. 기존 개발 DB에서 새 상품을 표시하려면 루트에서 `npm run db:migrate`를 실행한 뒤 상점을 새로고침하세요. `character/`의 분홍 곰은 기본 곰돌이 장식이며 나머지 7종은 캐릭터 탭의 별도 상품입니다.
+- 꾸미기 미리보기와 홈 추천 책장은 2단 `01.png`, 홈 완독 책장은 3단 `02.png`를 사용합니다. 책장 이미지의 캔버스는 기본 원목 책장과 동일한 1199 × 1312px이며, 두 배치의 간판과 선반 위치는 각각 공통입니다. 상점은 테마별 상품 이미지를 표시합니다. 기존 개발 DB에서 새 상품을 표시하려면 루트에서 `npm run db:migrate`를 실행한 뒤 상점을 새로고침하세요. 분홍 곰은 기본 곰돌이 장식이며 나머지 7종은 캐릭터 탭의 별도 상품입니다.
 
 - **꾸미기 → 벽지**는 `screen/decorate/background/`의 기본·꽃무늬·초록·민트·보라·무지개·하늘색 이미지 7종을 사용합니다. 루트에서 `npm run db:migrate`를 실행하면 기존 벽지 보유 및 배치 상태를 유지하면서 새 이미지와 상품 목록을 적용합니다. 기본 벽지는 무료이며 나머지는 꾸미기 상점에서 90코인으로 구매할 수 있습니다.
-- **꾸미기 상점 → 책장**에 테마별 추천 책장 16종이 있으며 각 180코인입니다. `npm run db:migrate`를 실행하면 기존 DB의 상점에도 추가됩니다. 홈에서 추천 책장과 완독 책장을 넘겨도 선택한 테마가 적용됩니다.
+- **꾸미기 상점 → 책장**에 테마별 추천 책장 21종이 있으며 각 180코인입니다. `npm run db:migrate`를 실행하면 기존 DB의 상점에도 추가됩니다. 홈에서 추천 책장과 완독 책장을 넘겨도 선택한 테마가 적용됩니다.
 - **꾸미기 상점 → 러그**의 숲빛 초록 러그는 80코인입니다. 기존 DB에 `npm run db:migrate`를 적용하면 이전에 숲빛 초록 소파로 구매한 상품도 러그 탭으로 이동합니다. 이미 저장한 러그가 있으면 그 배치를 유지합니다.
 - 조명과 화분은 꾸미기에서 직접 배치하면 표시됩니다. 새 북카페와 **원상복구**한 미리보기에서는 두 가구가 비어 있습니다. 기존 개발 DB에 `npm run db:migrate`를 적용하면 이전에 무료로 받은 기본 조명과 화분을 한 번 숨깁니다. 내 가구에서 다시 선택하면 저장된 위치와 크기로 배치할 수 있습니다.
-
-  | 적용 위치 | 원본 |
-  | --- | --- |
-  | 상점 배너 | `screen/decorate/home/baner.png` |
-  | 꾸미기 버튼, 벽지 탭 | `screen/decorate/home/{brush,background}.png` |
-  | 원목·민트 구름·무지개·별빛 책장 | `screen/decorate/bookshelf/{basic01,mint-bookshelf,rainbow,purple}.png` |
-  | 딸기 핑크 책장, 코인 | 기존 `shelf-pink.webp`, `home-icon-coin.webp` |
-  | 소파, 화분, 조명 | `screen/decorate/home/{sofa,pot,light}.png`, `screen/decorate/sofa/mint.png`, `screen/decorate/etc/light.png` |
-  | 클래식 소파, 노란 소파 | `screen/decorate/sofa/{basic,yellow}.png` |
-  | 원목 테이블, 꿀빛 테이블 | `screen/decorate/table/{basic,wood}.png` |
-  | 다과 테이블 | 기존 `catalog/table-classic.webp` |
-  | 바닥, 러그, 곰돌이 장식 | `screen/decorate/floor/wood-floor.png`, `home/rug.png`, `rug/cloud-rug.png`, `character/pink-bear.png` |
-  | 상품 제목 양옆 잎사귀와 출석 보상 배지 | `screen/decorate/home/{leaf,leaf2}.png` |
-  | 별 장식, 출석 보상 표시 | `screen/icon/star.png` |
 
   작은 초록 화분과 따뜻한 조명은 각각 60코인으로 구매할 수 있으며 기본 배치에서 제외됩니다. 기존에 저장해 둔 배치는 유지됩니다. 조명은 소품 탭에서 고를 수 있으며 한 번에 소품 하나를 배치합니다. 기존에 조명과 소품을 함께 배치했다면 저장된 소품을 우선 적용합니다. 장미 화분과 별빛 조명은 기본 이미지를 색상 보정해서 사용하고, 크림·분홍 벽지는 상품 색상으로 줄무늬를 그립니다. `/decorate`에서 가구를 배치합니다. **상점**을 누르면 `/decorate/shop`에서 가구를 구매할 수 있고, 보유 상품의 **미리보기**를 누르면 선택한 가구와 함께 꾸미기 화면이 열립니다.
 
@@ -168,7 +154,7 @@ E2E_URL=http://127.0.0.1:5173 E2E_AUTH=1 \
 
 ## 주요 코드
 
-- `frontend/src/routes.tsx`는 화면 경로를, `BookkuLayout.tsx`는 페이지별 제목과 공통 상단 어닝·간판 및 하단 메뉴를 관리합니다. `bookku.css`는 공통 디자인을, `Cafe.tsx`와 `cafe-home.css`는 북카페 홈을 구현합니다. 홈은 `screen/decorate/`와 `screen/nav/`에서 가져온 개별 에셋을 `assets/bookku/room/`에 WebP로 저장해 조합합니다.
+- `frontend/src/routes.tsx`는 화면 경로를, `BookkuLayout.tsx`는 페이지별 제목과 공통 상단 어닝·간판 및 하단 메뉴를 관리합니다. `bookku.css`는 공통 디자인을, `Cafe.tsx`와 `cafe-home.css`는 북카페 홈을 구현합니다. 홈은 `screen/decorate/`의 책장·벽지 이미지와 `frontend/src/assets/bookku/`의 앱 에셋을 조합합니다.
 - `backend/src/bookku.ts`는 책·기록·첨부·출석·꾸미기 API, `auth.ts`와 `mail.ts`는 인증과 이메일, `push.ts`와 `reminders.ts`는 구독과 미접속 알림입니다.
 - `backend/migrations/`는 추가 적용 SQL입니다. `npm run db:create -- 이름`으로 새 마이그레이션을 만들고 `npm run db:migrate`로 적용합니다.
 

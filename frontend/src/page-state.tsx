@@ -1,11 +1,14 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
-import { Button } from "./ui";
+import { Button, Spinner } from "./ui";
 
-export function LoadingState() {
-  return <div role="status" className="space-y-2">
-    <span>불러오는 중…</span>
-    <div aria-hidden="true" className="h-5 w-2/3 animate-pulse rounded bg-line" />
-  </div>;
+export function LoadingState({ children = "불러오는 중…", className = "" }: {
+  children?: ReactNode;
+  className?: string;
+}) {
+  return <p role="status" className={`bk-loading-state ${className}`}>
+    <Spinner />
+    <span>{children}</span>
+  </p>;
 }
 
 export function EmptyState() {

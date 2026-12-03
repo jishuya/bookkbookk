@@ -1,7 +1,7 @@
 import express, { Router } from "express";
 import type { Pool, PoolClient } from "pg";
 import { decodeBookkuImage } from "./bookku-images.js";
-import { bookCoverUrl, searchBooks } from "./book-search.js";
+import { bookCoverUrl, libraryCoverUrl, searchBooks } from "./book-search.js";
 import { ApiError } from "./api-error.js";
 import { originGuard, requireUser, type AuthConfig } from "./auth.js";
 
@@ -133,7 +133,8 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
       const attendance = await client.query<{ day: string }>(
         "SELECT day::text AS day FROM attendance_rewards WHERE user_id = $1 ORDER BY day", [owner]);
       await client.query("COMMIT");
-      response.json({ books: books.rows, records: records.rows, furniture: furniture.rows,
+      response.json({ books: books.rows.map((book) => ({ ...book, cover_url: libraryCoverUrl(book.cover_url) })),
+        records: records.rows, furniture: furniture.rows,
         room: Object.fromEntries(room.rows.filter(({ visible }) => visible).map(({ category, item_id }) => [category, item_id])),
         roomHidden: room.rows.filter(({ visible }) => !visible).map(({ category }) => category),
         roomPositions: Object.fromEntries(room.rows.map(({ category, x, y, scale }) =>

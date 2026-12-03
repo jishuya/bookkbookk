@@ -1,12 +1,18 @@
 import { useId, type ButtonHTMLAttributes, type ComponentPropsWithRef, type TextareaHTMLAttributes, type SelectHTMLAttributes, type ReactNode } from "react";
 
+export function Spinner() {
+  return <span className="bk-spinner" aria-hidden="true">
+    <span className="bk-spinner-book" />
+  </span>;
+}
+
 export function Button({ variant = "primary", loading = false, children, disabled, className = "", type = "button", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "danger" | "text";
   loading?: boolean;
 }) {
   return <button {...props} type={type} disabled={disabled || loading} aria-busy={loading || props["aria-busy"]}
     className={`action-button action-${variant} ${className}`}>
-    {loading ? "처리 중…" : children}
+    {loading ? <><Spinner /> 처리 중…</> : children}
   </button>;
 }
 

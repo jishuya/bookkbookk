@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { LoadingState } from "./page-state";
 import { Link, Outlet, Route, Routes, useLocation, useMatch } from "react-router";
 import { AuthPage, ProtectedPage } from "./AuthPages";
 import { EmailPage } from "./EmailPage";
@@ -46,7 +47,7 @@ export function AppRoutes() {
         <Route path="/decorate/shop" element={<Decorate key="shop" shop />} />
         <Route path="/journal" element={<Journal />} />
       </Route>
-      {Examples && <Route path="/dev/components" element={<Suspense fallback={<p role="status">불러오는 중…</p>}><Examples /></Suspense>} />}
+      {Examples && <Route path="/dev/components" element={<Suspense fallback={<LoadingState />}><Examples /></Suspense>} />}
       <Route path="*" element={<Link className="bk-button" to="/">북카페로 돌아가기</Link>} />
     </Route>
   </Routes>;

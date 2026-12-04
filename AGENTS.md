@@ -2,7 +2,7 @@
 
 ## 프로젝트 구조
 
-- `frontend/`에는 React, Vite, TypeScript, Tailwind CSS, React Router 코드가 있습니다. `frontend/src/Home.tsx`는 시작 화면이고 `frontend/vite.config.ts`는 개발 API 프록시를 설정합니다.
+- `frontend/`에는 React, Vite, TypeScript, Tailwind CSS, React Router 코드가 있습니다. `frontend/src/Cafe.tsx`는 북카페 홈을 구현하고 `frontend/vite.config.ts`는 개발 API 프록시를 설정합니다.
 - `backend/`에는 Express와 TypeScript 코드가 있습니다. `backend/src/app.ts`에서 `GET /api/health`와 `GET /api/ready`를 제공하며 `backend/src/config.ts`에서 API 포트를 검증합니다.
 - 루트는 npm workspaces, 단일 잠금 파일, ESLint와 공통 환경변수 예제를 관리합니다.
 - 새 프로젝트 설정과 복사는 `npm run starter:init`으로 합니다.

@@ -468,7 +468,7 @@ export function Cafe() {
   </div>;
 }
 
-export function FurnitureArt({ id, className = "bk-furniture-art", color, movable, image = furnitureImage(id) }: {
+function FurnitureArt({ id, className = "bk-furniture-art", color, movable, image = furnitureImage(id) }: {
   id: string; className?: string; color?: string; movable?: boolean; image?: string;
 }) {
   if (id === "ornament-none") return null;

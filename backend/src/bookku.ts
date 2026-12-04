@@ -88,7 +88,7 @@ async function growth(db: Queryable, owner: string, readDays: number) {
 
 async function balance(db: Queryable, owner: string) {
   const { rows: [row] } = await db.query<{ coins: number; earnedDays: number }>(`
-    SELECT (count(*) * 10
+    SELECT (COALESCE(sum(coins), 0)
       + COALESCE((SELECT sum(coins) FROM reading_coin_rewards WHERE user_id = $1), 0)
       - COALESCE((SELECT sum(paid) FROM inventory WHERE user_id = $1), 0))::int AS coins,
       count(*)::int AS "earnedDays"
@@ -126,7 +126,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
       const room = await client.query("SELECT category, item_id, x, y, visible, scale FROM room WHERE user_id = $1", [owner]);
       const rewards = await balance(client, owner);
       const readingGrowth = await growth(client, owner, rewards.earnedDays);
-      const { rows: coinHistory } = await client.query(`SELECT day::text, 'attendance' AS kind, 10 AS coins
+      const { rows: coinHistory } = await client.query(`SELECT day::text, 'attendance' AS kind, coins
         FROM attendance_rewards WHERE user_id = $1
         UNION ALL SELECT day::text, kind, coins FROM reading_coin_rewards WHERE user_id = $1
         ORDER BY day DESC, kind`, [owner]);
@@ -274,15 +274,15 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
         (SELECT applied_at FROM schema_migrations WHERE name = '0021_reading_rewards.sql') AS "enabledAt"
         FROM reading_records WHERE id = $1`, [record]);
       const rewards: { kind: string; coins: number }[] = [];
-      const attendance = await db.query(`INSERT INTO attendance_rewards (user_id, day)
+      const { rows: [attendance] } = await db.query<{ coins: number }>(`INSERT INTO attendance_rewards (user_id, day)
         SELECT $1, $2::date WHERE EXISTS (SELECT 1 FROM reading_record_progress
           WHERE user_id = $1 AND day = $2::date AND pages_read > 0) AND $3
-        ON CONFLICT DO NOTHING`, [owner, day, current]);
-      if (attendance.rowCount) rewards.push({ kind: "attendance", coins: 10 });
+        ON CONFLICT DO NOTHING RETURNING coins`, [owner, day, current]);
+      if (attendance) rewards.push({ kind: "attendance", coins: attendance.coins });
 
       if (current) {
         const { rows } = await db.query(`WITH totals AS (
-          SELECT LEAST(5, COALESCE(sum(pages_read), 0)::int / 10) AS pages,
+          SELECT LEAST(4, COALESCE(sum(pages_read), 0)::int / 15) AS pages,
             EXISTS (SELECT 1 FROM reading_records WHERE user_id = $1
               AND ${readingDay} = $2::date AND created_at >= $5 AND ${hasReflection}) AS reflected
           FROM reading_record_progress progress JOIN reading_records record USING (id)
@@ -293,8 +293,8 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
         CROSS JOIN LATERAL (
           SELECT 'pages' AS kind, $2::text || ':' || step AS reward_key, 1 AS coins
           FROM generate_series(1, totals.pages) AS step
-          UNION ALL SELECT 'reflection', $2::text, 5 WHERE totals.reflected
-          UNION ALL SELECT 'completion', $3::text, 10 WHERE $4 AND (
+          UNION ALL SELECT 'reflection', $2::text, 3 WHERE totals.reflected
+          UNION ALL SELECT 'completion', $3::text, 7 WHERE $4 AND (
             SELECT count(*) FROM reading_coin_rewards
             WHERE user_id = $1 AND day = $2::date AND kind = 'completion') < 2
         ) AS awards ON CONFLICT DO NOTHING RETURNING kind, coins`,

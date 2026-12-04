@@ -1,13 +1,14 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Button, Spinner } from "./ui";
 
-export function LoadingState({ children = "불러오는 중…", className = "" }: {
+export function LoadingState({ children = "불러오는 중…", className = "", hideLabel = false }: {
   children?: ReactNode;
   className?: string;
+  hideLabel?: boolean;
 }) {
   return <p role="status" className={`bk-loading-state ${className}`}>
     <Spinner />
-    <span>{children}</span>
+    <span className={hideLabel ? "sr-only" : undefined}>{children}</span>
   </p>;
 }
 

@@ -103,8 +103,8 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     const readResults = await Promise.all([post("/bookku/records", reading, owner), post("/bookku/records", reading, owner)]);
     for (const result of readResults) assert.equal(result.status, 200, result.ok ? undefined : await result.text());
     const awarded = await Promise.all(readResults.map((response) => response.json()));
-    assert.deepEqual(awarded.map(({ rewards }) => rewards.length).sort(), [0, 3]);
-    assert(awarded.every(({ coins }) => coins === 16));
+    assert.deepEqual(awarded.map(({ rewards }) => rewards.length).sort(), [0, 2]);
+    assert(awarded.every(({ coins }) => coins === 10));
     const readingSchedule = { startedOn: "2026-11-20", endedOn: "2026-11-27" };
     const last = { id: randomUUID(), book, lastPage: 50, readingSchedule };
     assert.equal((await post("/bookku/records", {
@@ -112,7 +112,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     }, owner)).status, 400);
     const completion = await post("/bookku/records", last, owner);
     assert.equal(completion.status, 200, completion.ok ? undefined : await completion.text());
-    assert.equal((await completion.json()).coins, 30);
+    assert.equal((await completion.json()).coins, 20);
     const updatedEnd = "2026-11-28";
     assert.equal((await post("/bookku/records", {
       ...last, id: randomUUID(), readingSchedule: { ...readingSchedule, endedOn: updatedEnd },
@@ -120,7 +120,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/records", { ...reading, edit: true, lastPage: 12, photo: null }, owner)).status, 200);
     assert.equal((await post("/bookku/records", { id: randomUUID(), book, text: "감상만" }, owner)).status, 200);
     data = await (await get("/bookku", owner)).json();
-    assert.equal(data.coins, 30);
+    assert.equal(data.coins, 20);
     assert.equal(data.earnedDays, 1);
     assert.deepEqual(data.attendanceDays, [data.records[0].day]);
     assert.equal(data.books[0].current_page, 50);
@@ -142,7 +142,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal(quoteEntry.quote, "별빛이 길을 비췄다.");
     assert.equal(quoteEntry.text, "그 장면이 기억에 남았어요.");
     assert.equal(quoteEntry.last_page, null);
-    assert.equal(data.coins, 30);
+    assert.equal(data.coins, 20);
     assert.equal((await post("/bookku/records", { ...quoteRecord, edit: true, quote: "" }, owner)).status, 400);
     const otherBook = randomUUID();
     assert.equal((await post("/bookku/books", { ...bookBody, id: otherBook }, other)).status, 201);
@@ -150,7 +150,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     const justQuote = { id: randomUUID(), book: otherBook, quote: "기억하고 싶은 문장" };
     const steps = [first, justQuote, { ...justQuote, edit: true, quote: "수정한 문장" },
       { id: randomUUID(), book: otherBook, lastPage: 20 }];
-    for (const [index, expected] of [10, 15, 15, 17].entries()) {
+    for (const [index, expected] of [7, 10, 10, 11].entries()) {
       const saved = await post("/bookku/records", steps[index], other);
       assert.equal(saved.status, 200, saved.ok ? undefined : await saved.text());
       assert.equal((await saved.json()).coins, expected);
@@ -160,7 +160,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
       SELECT $1, (now() AT TIME ZONE 'Asia/Seoul')::date - n FROM generate_series(1, 2) AS n`, [otherUser.id]);
     const growth = await (await get("/bookku", other)).json();
     assert.deepEqual(growth.growth, { stage: 1, reflectionDays: 1 });
-    assert.equal(growth.coinHistory.filter((entry: { kind: string }) => entry.kind === "pages").length, 2);
+    assert.equal(growth.coinHistory.filter((entry: { kind: string }) => entry.kind === "pages").length, 1);
     const storyRecommendation = "책 이야기에서 입력한 추천사";
     const storyBody = { book, recommendation: storyRecommendation, rating: 5 };
     assert.equal((await post("/bookku/story-recommendation", storyBody, owner)).status, 404);
@@ -199,23 +199,23 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/story-recommendation", { book, recommendation: "", rating: 0 }, owner)).status, 204);
     assert.equal((await (await get("/bookku", owner)).json()).books[0].story_ribbon, null);
     assert.equal((await post("/bookku/furniture/buy", { item: "shelf-pink" }, owner)).status, 409);
-    await pool.query(`INSERT INTO attendance_rewards (user_id, day)
-      SELECT $1, current_date - n FROM generate_series(1, 20) AS n`, [user.id]);
+    await pool.query(`INSERT INTO attendance_rewards (user_id, day, coins)
+      SELECT $1, current_date - n, 10 FROM generate_series(1, 20) AS n`, [user.id]);
     for (const result of await Promise.all([0, 1].map(() => post("/bookku/furniture/buy", { item: "shelf-pink" }, owner)))) {
       assert.equal(result.status, 204);
     }
     assert.equal((await post("/bookku/furniture/apply", { item: "shelf-pink" }, owner)).status, 204);
     assert.equal((await post("/bookku/furniture/apply", { item: "shelf-pink", position: { x: 1, y: 1 } }, owner)).status, 400);
     data = await (await get("/bookku", owner)).json();
-    assert.equal(data.coins, 50);
+    assert.equal(data.coins, 40);
     assert.equal(data.room.shelf, "shelf-pink");
     assert.equal(data.books[0].featured_slot, 6);
     assert.equal(data.books[0].current_page, 50);
 
     const ornament = "ornament-cat";
     assert.equal((await post("/bookku/furniture/apply", { item: ornament }, owner)).status, 409);
-    await pool.query(`INSERT INTO attendance_rewards (user_id, day)
-      SELECT $1, current_date - n FROM generate_series(21, 26) AS n`, [user.id]);
+    await pool.query(`INSERT INTO attendance_rewards (user_id, day, coins)
+      SELECT $1, current_date - n, 10 FROM generate_series(21, 26) AS n`, [user.id]);
     assert.equal((await post("/bookku/furniture/buy", { item: ornament }, owner)).status, 204);
     assert.equal((await post("/bookku/furniture/apply", { item: ornament, position: { x: 7.25, y: -4.5 } }, owner)).status, 204);
     assert.equal((await post("/bookku/furniture/apply", { item: ornament }, owner)).status, 204);
@@ -242,7 +242,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/furniture/apply", {
       item: "table-basic", position: { x: 5, y: -2, scale: 2 },
     }, owner)).status, 400);
-    assert.equal(data.coins, 50);
+    assert.equal(data.coins, 40);
 
     assert.equal((await post("/bookku/books/remove", { book }, other)).status, 404);
     const removal = { book, id: record };

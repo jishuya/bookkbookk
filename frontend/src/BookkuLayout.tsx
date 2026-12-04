@@ -133,7 +133,7 @@ export function ReadingData() {
         }}>다시 시도</button>
       </section>
     </div>
-    : <LoadingState className="bk-card">북카페를 열고 있어요…</LoadingState>;
+    : <LoadingState className="bk-card" hideLabel>북카페를 열고 있어요…</LoadingState>;
 
   return <BookkuContext.Provider value={{ data, save: async <T,>(endpoint: string, body: object) => {
     const result = await request<T>(`/api/bookku/${endpoint}`, {

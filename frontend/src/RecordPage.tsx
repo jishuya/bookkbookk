@@ -5,6 +5,8 @@ import { bookReadingDates, BookCover, MissingBook, StoryPageEntry, type ReadingS
 import { Drawing } from "./Drawing";
 import { useFeedback } from "./feedback";
 import { Overlay } from "./Overlay";
+import { Button } from "./ui";
+import coinIcon from "./assets/bookku/home-icon-coin.webp";
 import { MediaCarousel } from "./MediaCarousel";
 import { readingMoods } from "./reading-moods";
 import bookIcon from "../../screen/icon/book2.png";
@@ -95,6 +97,7 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
   const [drawing, setDrawing] = useState<string | null>();
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [reward, setReward] = useState<RecordSaveResult>();
   const [error, setError] = useState("");
   const photoSource = photo === undefined && record?.photo_id ? imageUrl(record.photo_id) : photo;
   const drawingSource = drawing === undefined && record?.drawing_id ? imageUrl(record.drawing_id) : drawing;
@@ -117,24 +120,21 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     try {
       const result = await save<RecordSaveResult>("records", { id, book: book.id, edit: !!record, lastPage, readingSchedule, text, mood, photo, drawing });
       if (result?.rewards?.length) {
-        const totals = new Map<string, number>();
-        for (const reward of result.rewards) {
-          const label = coinLabels[reward.kind];
-          totals.set(label, (totals.get(label) ?? 0) + reward.coins);
-        }
-        const earned = [...totals.values()].reduce((sum, amount) => sum + amount, 0);
-        const details = [...totals].map(([label, amount]) => `${label} +${amount}`).join(" · ");
-        toast.success(`+${earned}코인 · ${details} · 보유 ${result.coins}코인`);
-      } else {
-        toast.success("독서 기록을 저장했어요.");
+        setReward(result);
+        return;
       }
-      if (state?.fromBookStory && window.history.state?.idx > 0) navigate(-1);
-      else navigate(record ? "/journal?day=" + record.day : "/books/" + book.id, { replace: true });
+      toast.success("독서 기록을 저장했어요.");
+      finishSave();
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
       setSaving(false);
     }
+  }
+
+  function finishSave() {
+    if (state?.fromBookStory && window.history.state?.idx > 0) navigate(-1);
+    else navigate(record ? "/journal?day=" + record.day : "/books/" + book.id, { replace: true });
   }
 
   const firstAllowedPage = Math.max(1, minimumPage);
@@ -143,7 +143,7 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     ? Math.max(firstAllowedPage, Number.isSafeInteger(enteredPage) ? enteredPage : previous)
     : previous);
   const bookSummary = <div className="bk-review-book-summary">
-    <BookCover book={book} hideTitle page={previewPage} />
+    <BookCover book={book} hideTitle sampleWhenMissing page={previewPage} />
     <div className="bk-review-book-details">
       <div className="bk-review-book-title">
         <strong>{book.title}</strong>
@@ -244,5 +244,30 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
         <img className="bk-review-icon" src={bookIcon} alt="" /> {saving ? "저장 중…" : "독서 일기 저장하기"}
       </button>
     </footer>
+    {reward && <CoinRewardDialog reward={reward} onClose={finishSave} />}
   </form>;
+}
+
+function CoinRewardDialog({ reward, onClose }: { reward: RecordSaveResult; onClose: () => void }) {
+  const totals = new Map<string, number>();
+  for (const { kind, coins } of reward.rewards) {
+    const label = coinLabels[kind];
+    totals.set(label, (totals.get(label) ?? 0) + coins);
+  }
+  const earned = reward.rewards.reduce((sum, { coins }) => sum + coins, 0);
+
+  return <Overlay title="코인을 받았어요!" className="coin-reward-modal" closeButton={false}
+    backdrop={false} historyEntry={false} onClose={onClose}
+    illustration={<img className="coin-reward-art" src={coinIcon} alt="" />}
+    footer={<Button type="button" autoFocus onClick={onClose}>확인</Button>}>
+    <p className="coin-reward-total">+{earned.toLocaleString("ko-KR")}코인</p>
+    <dl className="coin-reward-details">
+      {[...totals].map(([label, coins]) => <div key={label}>
+        <dt>{label}</dt><dd>+{coins.toLocaleString("ko-KR")}</dd>
+      </div>)}
+      <div className="coin-reward-balance">
+        <dt>보유 코인</dt><dd>{reward.coins.toLocaleString("ko-KR")}코인</dd>
+      </div>
+    </dl>
+  </Overlay>;
 }

@@ -138,7 +138,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     }
   }
 
-  if (auth.state.kind === "checking") return <LoadingState />;
+  if (auth.state.kind === "checking") return <LoadingState hideLabel />;
   if (register && auth.state.kind === "error" && !auth.features) return <ErrorState message="로그인 설정을 불러올 수 없습니다." retry={auth.refresh} />;
   if (auth.features && (!auth.features.auth || (register && !auth.features.registration))) return <Navigate to="/" replace />;
   if (auth.state.kind === "user") return <Navigate to={target} replace />;
@@ -197,7 +197,7 @@ export function ProtectedPage({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
   const location = useLocation();
   const wasUser = useRef(false);
-  if (auth.state.kind === "checking") return <LoadingState />;
+  if (auth.state.kind === "checking") return <LoadingState hideLabel />;
   if (auth.features && !auth.features.auth) return <div className="bk-card"><h2>로그인을 사용할 수 없어요</h2></div>;
   if (auth.state.kind !== "user") return <Navigate to="/login" replace state={{
     from: location.pathname + location.search + location.hash, expired: wasUser.current && auth.state.kind === "guest",

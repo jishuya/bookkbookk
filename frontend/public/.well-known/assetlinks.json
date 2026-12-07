@@ -1,0 +1,14 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.netlify.bookkbookk.twa",
+      "sha256_cert_fingerprints": [
+        "8D:1A:75:81:D8:D2:D3:B3:FC:6A:2E:C1:2B:1D:64:4F:69:12:8E:DD:11:56:C9:CE:9B:36:D6:CF:1F:83:0F:2A",
+        "AE:C7:23:81:72:58:87:CF:9B:74:97:68:8B:08:6A:03:DA:5E:AB:32:82:FD:08:33:1F:3A:47:D8:97:AD:D8:23",
+        "FD:75:6F:3F:12:AD:AA:67:C5:3B:FC:5B:77:38:A4:39:61:4A:13:C1:56:03:41:DD:CE:03:C4:30:6D:B1:89:7A"
+      ]
+    }
+  }
+]

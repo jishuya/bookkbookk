@@ -126,7 +126,7 @@ Play Console의 개인정보처리방침 URL은 Netlify에 반영된 뒤 `https:
    ```
 
 3. `android/app-release-bundle.aab`를 Play Console 내부 테스트에 올립니다. Play Console의 **앱 무결성**에서 제공하는 Digital Asset Links JSON을 `frontend/public/.well-known/assetlinks.json`에 저장하고 Netlify에 반영합니다. JSON에는 실제 Android 패키지 ID와 Google Play **앱 서명 키 인증서**의 SHA-256 지문이 들어갑니다.
-4. `https://YOUR-SITE.netlify.app/.well-known/assetlinks.json`이 리디렉션 없이 JSON으로 응답하는지 확인합니다. Play 내부 테스트에서 설치한 앱을 열어 주소창이 사라지고 로그인과 기록 저장이 작동하는지 확인합니다.
+4. 배포 후 `https://bookkbookk.netlify.app/.well-known/assetlinks.json`이 리디렉션 없이 HTTP 200 및 `Content-Type: application/json`으로 응답하는지 확인합니다. Play Console의 **사용자 늘리기 → 딥 링크**에서 도메인을 열고 **인증 재확인**을 누릅니다. Play 테스트 트랙에서 설치한 앱으로 웹 링크가 앱에서 열리는지, 로그인과 기록 저장이 작동하는지 확인합니다.
 
 [Bubblewrap 공식 가이드](https://developer.chrome.com/docs/android/trusted-web-activity/quick-start)
 

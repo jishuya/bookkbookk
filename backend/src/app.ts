@@ -54,7 +54,8 @@ export function createApp({ development = false, log = console.info, pool, auth,
       await pool.query("SELECT 1 FROM users LIMIT 1");
       if (auth?.enabled !== false && auth) {
         await pool.query("SELECT 1 FROM sessions LIMIT 1");
-        await pool.query("SELECT 1 FROM books LIMIT 1");
+        await pool.query("SELECT manually_completed_on FROM books LIMIT 1");
+        await pool.query("SELECT reflection_page FROM reading_records LIMIT 1");
         await pool.query("SELECT 1 FROM email_tokens LIMIT 1");
         if (auth.social && Object.keys(auth.social).length) await pool.query("SELECT 1 FROM social_identities LIMIT 1");
       }
@@ -100,7 +101,9 @@ export function createApp({ development = false, log = console.info, pool, auth,
       ? new ApiError(413, "BODY_TOO_LARGE", "요청 크기가 제한을 초과했습니다.")
       : error?.type === "entity.parse.failed"
         ? new ApiError(400, "INVALID_JSON", "요청의 JSON 형식을 확인하세요.")
-        : new ApiError(500, "INTERNAL_ERROR", "요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.");
+        : error?.code === "42703"
+          ? new ApiError(503, "DB_SCHEMA_OUTDATED", "책장 데이터베이스 업데이트가 필요해요.")
+          : new ApiError(500, "INTERNAL_ERROR", "요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.");
     const result = error instanceof ApiError ? error : fallback;
     if (result.status >= 500) log({ requestId, code: result.code, level: "error" });
     response.status(result.status).json({

@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { type Book, type Reading, type RecordSaveResult, coinLabels, imageUrl, maximumBookPages, preparePhoto, useBookku } from "./bookku-data";
-import { bookReadingDates, BookCover, MissingBook, StoryPageEntry, type ReadingSchedule } from "./Books";
+import { bookReadingDates, BookCover, BookTotalPages, MissingBook, StoryPageEntry, type ReadingSchedule } from "./Books";
 import { Drawing } from "./Drawing";
 import { useFeedback } from "./feedback";
 import { Overlay } from "./Overlay";
@@ -89,7 +89,8 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
   const [showDrawing, setShowDrawing] = useState(false);
   const [questions, setQuestions] = useState(pickThoughtQuestions);
   const [showMoreQuestions, setShowMoreQuestions] = useState(false);
-  const [page, setPage] = useState(record?.last_page?.toString() ?? "");
+  const usesReflectionPage = record?.reflection_page != null || (book.total_pages === null && mode !== "pages");
+  const [page, setPage] = useState((record?.reflection_page ?? record?.last_page)?.toString() ?? "");
   const [readingSchedule, setReadingSchedule] = useState<ReadingSchedule>();
   const [text, setText] = useState(record?.text ?? "");
   const [mood, setMood] = useState(record?.mood ?? "");
@@ -107,8 +108,8 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     event.preventDefault();
     if (saving || uploading) return;
     const lastPage = page === "" ? null : Number(page);
-    if (lastPage !== null && (!/^[0-9]+$/u.test(page) || lastPage < firstAllowedPage || lastPage > lastAllowedPage)) {
-      setError(`${firstAllowedPage}~${lastAllowedPage}쪽 사이의 숫자를 입력해 주세요.`);
+    if (lastPage !== null && (!/^[0-9]+$/u.test(page) || lastPage < firstAllowedPage || lastPage > pageLimit)) {
+      setError(`${firstAllowedPage}~${pageLimit}쪽 사이의 숫자를 입력해 주세요.`);
       return;
     }
     if (readingSchedule && readingSchedule.startedOn > readingSchedule.endedOn) {
@@ -118,7 +119,7 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     setSaving(true);
     setError("");
     try {
-      const result = await save<RecordSaveResult>("records", { id, book: book.id, edit: !!record, lastPage, readingSchedule, text, mood, photo, drawing });
+      const result = await save<RecordSaveResult>("records", { id, book: book.id, edit: !!record, ...(usesReflectionPage ? { reflectionPage: lastPage } : { lastPage }), readingSchedule, text, mood, photo, drawing });
       if (result?.rewards?.length) {
         setReward(result);
         return;
@@ -137,9 +138,10 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     else navigate(record ? "/journal?day=" + record.day : "/books/" + book.id, { replace: true });
   }
 
-  const firstAllowedPage = Math.max(1, minimumPage);
+  const firstAllowedPage = usesReflectionPage ? 1 : Math.max(1, minimumPage);
+  const pageLimit = usesReflectionPage ? book.total_pages ?? maximumBookPages : lastAllowedPage;
   const enteredPage = /^[0-9]+$/u.test(page) ? Number(page) : NaN;
-  const previewPage = Math.min(lastAllowedPage, page
+  const previewPage = usesReflectionPage ? book.current_page : Math.min(lastAllowedPage, page
     ? Math.max(firstAllowedPage, Number.isSafeInteger(enteredPage) ? enteredPage : previous)
     : previous);
   const bookSummary = <div className="bk-review-book-summary">
@@ -147,10 +149,9 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     <div className="bk-review-book-details">
       <div className="bk-review-book-title">
         <strong>{book.title}</strong>
-        <span>{(record ? book.current_page : previewPage) === book.total_pages ? "완독" : "읽는 중"}</span>
+        <span>{book.manually_completed_on || (record ? book.current_page : previewPage) === book.total_pages ? "완독" : "읽는 중"}</span>
       </div>
       {book.author && <p>{book.author} 저</p>}
-      <p className="bk-review-book-prompt"><img className="bk-review-icon" src={starIcon} alt="" /> 책을 읽고 어떤 생각이 들었나요?</p>
     </div>
   </div>;
 
@@ -158,10 +159,13 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     <div className="bk-card bk-selected-book bk-review-book">
       {bookSummary}
       <section className="bk-story-progress">
-        <StoryPageEntry book={book} {...bookReadingDates(book, data.records)}
+        {usesReflectionPage ? <label>감상을 남길 쪽 <small>(선택)</small>
+          <input type="text" inputMode="numeric" value={page} onChange={(event) => setPage(event.target.value)} disabled={saving} />
+        </label> : <StoryPageEntry book={book} {...bookReadingDates(book, data.records)}
           minimumPage={firstAllowedPage} maximumPage={lastAllowedPage}
           draft={{ page, previewPage, fallbackPage: previous, disabled: saving, autoFocus: mode === "pages",
-            onPageChange: setPage, onScheduleChange: setReadingSchedule }} />
+            onPageChange: setPage, onScheduleChange: setReadingSchedule }} />}
+        {(usesReflectionPage || book.total_pages === null) && <BookTotalPages book={book} />}
       </section>
     </div>
     <section className="bk-card bk-review-note" aria-labelledby="review-note-title">

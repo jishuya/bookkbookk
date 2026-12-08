@@ -11,6 +11,7 @@ import { Journal } from "./Journal";
 import { RecordPage } from "./RecordPage";
 import { MyPage } from "./MyPage";
 
+const AssetSamples = import.meta.env.DEV ? lazy(() => import("./AssetSamples")) : null;
 const Examples = import.meta.env.DEV ? lazy(() => import("./Examples")) : null;
 
 function BookStoryBackground() {
@@ -25,6 +26,7 @@ function BookStoryBackground() {
 
 export function AppRoutes() {
   return <Routes>
+    {AssetSamples && <Route path="/dev/asset-samples" element={<Suspense fallback={<LoadingState />}><AssetSamples /></Suspense>} />}
     <Route element={<BookkuLayout />}>
       <Route path="/login" element={<AuthPage key="login" />} />
       <Route path="/register" element={<AuthPage key="register" register />} />

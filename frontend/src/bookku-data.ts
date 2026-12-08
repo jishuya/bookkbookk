@@ -6,6 +6,7 @@ export type Book = {
   id: string;
   title: string;
   author: string;
+  publisher?: string;
   total_pages: number | null;
   current_page: number;
   cover_url?: string | null;
@@ -19,6 +20,7 @@ export type Book = {
   story_ribbon?: number | null;
   reading_started_on?: string | null;
   reading_ended_on?: string | null;
+  manually_completed_on?: string | null;
   created_at: string;
 };
 
@@ -27,6 +29,7 @@ export type Reading = {
   book_id: string;
   day: string;
   last_page: number | null;
+  reflection_page?: number | null;
   pages_read: number;
   text: string;
   quote?: string;
@@ -52,6 +55,7 @@ export type Furniture = {
   color: string;
   price: number;
   attendance_required: number;
+  shop_archived?: boolean;
   owned: boolean;
 };
 
@@ -115,10 +119,14 @@ export function imageUrl(id: string) {
   return "/api/bookku/images/" + id;
 }
 
+export function isBookCompleted(book: Book) {
+  return !!book.manually_completed_on || (book.total_pages !== null && book.current_page >= book.total_pages);
+}
+
 export function summarize(data: BookkuData) {
   const days = new Set(data.records.filter((record) => record.pages_read > 0).map((record) => record.day));
   const pages = data.records.reduce((sum, record) => sum + record.pages_read, 0);
-  const completed = data.books.filter((book) => book.current_page === book.total_pages).length;
+  const completed = data.books.filter(isBookCompleted).length;
   return { days, pages, completed };
 }
 

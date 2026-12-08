@@ -1,13 +1,14 @@
-import { useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type Ref } from "react";
+import { RequestError } from "./api";
+import { Button } from "./ui";
+import { useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type Ref } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { findReflectionTags, hasReflection, imageUrl, localDay, maximumBookPages, preparePhoto, shiftMonth, summarize, useBookku, type Book, type Reading } from "./bookku-data";
-import { BookSearch, type BookSearchResult } from "./BookSearch";
+import { findReflectionTags, hasReflection, imageUrl, isBookCompleted, localDay, maximumBookPages, preparePhoto, shiftMonth, summarize, useBookku, type Book, type Reading } from "./bookku-data";
+import { BookSearch, LibraryBookDetails, type BookSearchResult } from "./BookSearch";
 import { Overlay } from "./Overlay";
 import { MediaCarousel } from "./MediaCarousel";
 import { readingMoodImage } from "./reading-moods";
 import { useAuth } from "./auth";
 import { useFeedback } from "./feedback";
-import { Button } from "./ui";
 import { homeIcons } from "./home-icons";
 import openBookIcon from "./assets/bookku/stat-icon-open-book.webp";
 import completionBookmark from "./assets/bookku/story-completion-bookmark.webp";
@@ -116,10 +117,11 @@ const booksPerShelfPage = 9;
 
 export function Bookshelf() {
   const { data } = useBookku();
+  const { removing, removeBook } = useBookRemoval();
   const [filter, setFilter] = useState("전체");
   const [page, setPage] = useState(0);
   const [adding, setAdding] = useState(false);
-  const books = data.books.filter((book) => filter === "전체" || (filter === "완독") === (book.current_page === book.total_pages));
+  const books = data.books.filter((book) => filter === "전체" || (filter === "완독") === isBookCompleted(book));
   const max = Math.floor(books.length / booksPerShelfPage);
   const current = Math.min(max, page);
   const firstBook = current * booksPerShelfPage - 1;
@@ -133,11 +135,17 @@ export function Bookshelf() {
     <div className="bk-shelf-frame"><div className="bk-shelf">
       <div className="bk-book-grid">{Array.from({ length: booksPerShelfPage }, (_, index) => {
         const book = books[firstBook + index];
-        return book ? <Link key={book.id} to={`/books/${book.id}`} state={{ bookStoryFrom: "/books" }} className="bk-book" aria-label={book.title}>
-          <BookCover book={book} hideTitle sampleWhenMissing />
+        return book ? <div className="bk-shelf-book-slot" key={book.id}>
+          <div className="bk-shelf-cover-slot">
+            <Link to={`/books/${book.id}`} state={{ bookStoryFrom: "/books" }} className="bk-book" aria-label={book.title}>
+              <BookCover book={book} hideTitle sampleWhenMissing />
+            </Link>
+            <button className="bk-shelf-remove" type="button" aria-label={`${book.title} 삭제하기`}
+              disabled={removing} onClick={() => void removeBook(book)}><span aria-hidden="true">×</span></button>
+          </div>
           {book.total_pages !== null && <strong className="bk-shelf-percent">{bookPercent(book)}%</strong>}
           <span className="bk-shelf-progress">{bookPageLabel(book)}</span>
-        </Link> : <button key={`empty-${index}`} type="button" className="bk-home-add bk-book-rest" onClick={() => setAdding(true)} aria-label={`${index + 1}번 빈 칸에 책 추가`}>
+        </div> : <button key={`empty-${index}`} type="button" className="bk-home-add bk-book-rest" onClick={() => setAdding(true)} aria-label={`${index + 1}번 빈 칸에 책 추가`}>
           <span aria-hidden="true">+</span><span className="bk-home-add-label">책 추가</span>
         </button>;
       })}</div>
@@ -162,40 +170,78 @@ export function NewBook({ onClose, onSaved }: { onClose?: () => void; onSaved?: 
   const [query] = useSearchParams();
   const [id] = useState(() => crypto.randomUUID());
   const formId = useId();
-  const [cover, setCover] = useState("");
+  const [hasSelectedBook, setHasSelectedBook] = useState(false);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [coverPhoto, setCoverPhoto] = useState<string | null>(null);
+  const [preparingCover, setPreparingCover] = useState(false);
+  const coverInput = useRef<HTMLInputElement>(null);
   const [isbn, setIsbn] = useState("");
+  const [publisher, setPublisher] = useState("");
+  const [publicationYear, setPublicationYear] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [pages, setPages] = useState("");
 
   const titleInput = useRef<HTMLInputElement>(null);
   const pagesInput = useRef<HTMLInputElement>(null);
+  const editedPages = useRef(false);
+  const [checkingPages, setCheckingPages] = useState(false);
+  const fillPages = useCallback((count: number | null) => {
+    if (count !== null && !editedPages.current) setPages((current) => current || String(count));
+    setCheckingPages(false);
+  }, []);
 
   function selectBook(book: BookSearchResult) {
+    setHasSelectedBook(true);
     setTitle(book.title.slice(0, 150));
     setAuthor(book.author.slice(0, 100));
-    setPages(book.pages === null ? "" : String(book.pages));
-    setCover("");
-    setCoverUrl(book.coverUrl);
     const identifier = (book.isbn ?? "").replace(/[\s-]/g, "").toUpperCase();
-    setIsbn(/^(?:\d{9}[0-9X]|\d{13})$/.test(identifier) ? identifier : "");
+    const nextIsbn = /^(?:\d{9}[0-9X]|\d{13})$/.test(identifier) ? identifier : "";
+    if (!nextIsbn || nextIsbn !== isbn) {
+      editedPages.current = false;
+      setPages(book.pages == null ? "" : String(book.pages));
+      setCheckingPages(!!nextIsbn && book.pages == null);
+    }
+    setCoverUrl(book.coverUrl);
+    setCoverPhoto(null);
+    setPublisher(book.publisher.slice(0, 150));
+    setPublicationYear(book.publicationYear);
+    setIsbn(nextIsbn);
     setError("");
     const nextInput = book.pages === null ? pagesInput : titleInput;
     requestAnimationFrame(() => nextInput.current?.focus());
   }
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+
+  function clearEdition() {
+    if (isbn && !editedPages.current) setPages("");
+    setCheckingPages(false);
+    setIsbn("");
+    setPublicationYear(null);
+  }
+
+  async function addCover(file: File) {
+    setPreparingCover(true);
+    setError("");
+    try {
+      setCoverPhoto(await preparePhoto(file));
+    } catch (cause) {
+      setError((cause as Error).message);
+    } finally {
+      setPreparingCover(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || uploading) return;
+    if (busy || checkingPages || preparingCover) return;
     const fields = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
     try {
-      const saved = await save<{ id: string }>("books", { id, title: fields.get("title"), author: fields.get("author"), pages: pages === "" ? null : Number(pages), cover, coverUrl, isbn });
+      const saved = await save<{ id: string }>("books", { id, title: fields.get("title"), author: fields.get("author"), publisher,
+        pages: pages === "" ? null : Number(pages), coverUrl: coverPhoto ? null : coverUrl, cover: coverPhoto, isbn });
       const savedId = saved?.id ?? id;
       if (savedId !== id) toast.info("이미 내 책장에 있는 책이에요.");
       if (onSaved) onSaved(savedId);
@@ -208,35 +254,41 @@ export function NewBook({ onClose, onSaved }: { onClose?: () => void; onSaved?: 
   }
 
   const submitButton = <button type="submit" form={formId}
-    className="bk-button" disabled={busy || uploading}>
+    className="bk-button" disabled={busy || checkingPages || preparingCover}>
     {busy ? "저장 중…" : "책 등록하기"}
   </button>;
   const form = <div className={onClose ? "bk-form" : "bk-card bk-form"}>
-    <BookSearch onSelect={selectBook} disabled={busy || uploading} />
+    <BookSearch onSelect={selectBook} disabled={busy || preparingCover} />
     <form id={formId} className="bk-form" onSubmit={submit}>
-      <label><span className="overlay-subtitle">책 제목</span><input ref={titleInput} name="title" required maxLength={150} value={title} onChange={(event) => { setTitle(event.target.value); setIsbn(""); }} /></label>
+      <label><span className="overlay-subtitle">책 제목</span><input ref={titleInput} name="title" required maxLength={150} value={title} onChange={(event) => { setTitle(event.target.value); clearEdition(); }} /></label>
       <div className={onClose ? "bk-book-form-details" : "contents"}>
-        <label><span className="overlay-subtitle">저자</span><input name="author" maxLength={100} value={author} onChange={(event) => { setAuthor(event.target.value); setIsbn(""); }} /></label>
-        <label><span className="overlay-subtitle">전체 쪽수 <small aria-hidden="true">(선택)</small></span><input ref={pagesInput} name="pages" type="number" inputMode="numeric" min={1} max={maximumBookPages} value={pages} onChange={(event) => setPages(event.target.value)} /></label>
+        <label><span className="overlay-subtitle">저자</span><input name="author" maxLength={100} value={author} onChange={(event) => { setAuthor(event.target.value); clearEdition(); }} /></label>
+        <label><span className="overlay-subtitle">전체 쪽수 <small aria-hidden="true">(선택)</small></span><input ref={pagesInput} name="pages" type="number" inputMode="numeric" min={1} max={maximumBookPages} value={pages} onChange={(event) => { editedPages.current = true; setCheckingPages(false); setPages(event.target.value); }} /></label>
       </div>
-      <label><span className="overlay-subtitle">책 표지</span><input type="file" accept="image/*" disabled={uploading || busy} onChange={async (event) => {
-        const file = event.currentTarget.files?.[0];
-        if (!file) return;
-        event.currentTarget.value = "";
-        setUploading(true);
-        setError("");
-        try { setCover(await preparePhoto(file)); } catch (cause) { setError((cause as Error).message); }
-        finally { setUploading(false); }
-      }} /></label>
-      {(cover || coverUrl) && <><img key={cover || coverUrl} className="bk-preview-image" src={cover || coverUrl || undefined}
-        alt="책 표지 미리보기" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true; }} />
-        <button type="button" className="bk-chip" disabled={busy || uploading} onClick={() => { setCover(""); setCoverUrl(null); }}>표지 지우기</button></>}
+      {hasSelectedBook && <>
+        <label><span className="overlay-subtitle">출판사 <small aria-hidden="true">(선택)</small></span><input name="publisher"
+          maxLength={150} value={publisher} onChange={(event) => setPublisher(event.target.value)} /></label>
+        <input ref={coverInput} type="file" accept="image/*" hidden aria-label="책 표지 이미지" onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void addCover(file);
+        }} />
+        <LibraryBookDetails key={isbn} isbn={isbn} showAlternateCover={!coverUrl} onPages={fillPages}
+          registration={{ coverUrl: coverPhoto || coverUrl, publicationYear, coverActions: (hasCover) =>
+            (!hasCover || coverPhoto) && <div className="bk-registration-cover-actions">
+              {!hasCover && <button type="button" disabled={busy || preparingCover} onClick={() => coverInput.current?.click()}>
+                {preparingCover ? "이미지 준비 중…" : "표지 추가"}
+              </button>}
+              {coverPhoto && <button type="button" disabled={busy || preparingCover} onClick={() => setCoverPhoto(null)}>추가한 표지 지우기</button>}
+            </div>,
+          }} />
+      </>}
       {error && <p role="alert">{error}</p>}
       {!onClose && submitButton}
     </form>
   </div>;
   return onClose ? <Overlay size="large" className="bk-new-book-modal" title="새 책 등록하기" onClose={onClose}
-    busy={busy || uploading} footer={submitButton}>{form}</Overlay> : form;
+    busy={busy} footer={submitButton}>{form}</Overlay> : form;
 }
 
 function ReflectionActions({ record, editUrl, fromBookStory }: { record: Reading; editUrl: string; fromBookStory: boolean }) {
@@ -309,7 +361,9 @@ export function ReadingCard({ record, book, fromBookStory = false }: {
   const tags = findReflectionTags(record.text);
   const moodImage = fromBookStory ? undefined : readingMoodImage(record.mood);
   const date = <time dateTime={record.day}>{record.day.replaceAll("-", ". ")}</time>;
-  const pages = record.last_page !== null && <span className="bk-story-record-page">({record.last_page}쪽)</span>;
+  const pageLabel = record.reflection_page != null ? `${record.reflection_page}쪽 · 감상`
+    : record.last_page !== null ? `(${record.last_page}쪽)` : "";
+  const pages = pageLabel && <span className="bk-story-record-page">{pageLabel}</span>;
   const notes = <>
     {record.text && <p className="bk-note">{record.text}</p>}
     {record.quote && <figure className="bk-reading-quote">
@@ -493,15 +547,17 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
     if (canSave && !saveFailed && draggingPointer === undefined && event.relatedTarget &&
       !event.currentTarget.contains(event.relatedTarget)) void submit(entered);
   }}>
-    {showProgress && <div className="bk-story-progress-track">
-      <input type="range" aria-label="독서 진행률" aria-valuetext={`${progressPage} / ${totalPages}쪽`}
+    {totalPages !== null && (showProgress || draft) && <div className="bk-story-progress-track">
+      {showProgress && <input type="range" aria-label="독서 진행률" aria-valuetext={`${progressPage} / ${totalPages}쪽`}
         min={0} max={totalPages} value={progressPage} disabled={disabled}
         style={{ "--story-progress": `${progressPage / totalPages * 100}%` } as CSSProperties}
         onPointerDown={(event) => {
           if (!draft && event.isPrimary && event.button === 0) setDraggingPointer(event.pointerId);
         }}
-        onChange={(event) => setPage(String(Math.min(maximumPage, Math.max(minimumPage, event.target.valueAsNumber))))} />
-      <span>{progressPage} / {totalPages}쪽</span>
+        onChange={(event) => setPage(String(Math.min(maximumPage, Math.max(minimumPage, event.target.valueAsNumber))))} />}
+      <span>{progressPage} / {draft
+        ? <BookTotalPages key={book.id} book={book} inline disabled={disabled} />
+        : <>{totalPages}쪽</>}</span>
     </div>}
     <fieldset className="bk-story-date-fields" disabled={disabled}>
       <legend className="sr-only">날짜</legend>
@@ -533,11 +589,24 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
             setSaveFailed(false);
             setPage(String(Math.max(minimumPage - 1, stepBase) + 1));
           }}>+</button>
-        {totalPages !== null && maximumPage === totalPages && <button className="bk-chip bk-story-complete" type="button"
+        {totalPages !== null && maximumPage === totalPages && !book.manually_completed_on && <button className="bk-chip bk-story-complete" type="button"
           aria-pressed={entered === book.total_pages} disabled={disabled || !validDates} onClick={() => {
             setPage(String(totalPages));
             if (!draft && (book.current_page !== book.total_pages || changedDates)) void submit(totalPages);
           }}>완독</button>}
+        {!draft && (totalPages === null || book.manually_completed_on) && <button className="bk-chip bk-story-complete" type="button"
+          aria-pressed={!!book.manually_completed_on} disabled={disabled} onClick={async () => {
+            setSaving(true);
+            try {
+              await save("books/completion", { book: book.id, completed: !book.manually_completed_on });
+            } catch (cause) {
+              toast.error(cause instanceof RequestError && cause.details.code === "API_NOT_FOUND"
+                ? "완독 기능을 사용하려면 서버 업데이트가 필요해요."
+                : (cause as Error).message);
+            } finally {
+              setSaving(false);
+            }
+          }}>{book.manually_completed_on ? "완독 취소" : "완독"}</button>}
       </div>
     </div>
     {calendar && <StoryCalendar label={calendar === "start" ? "시작일" : "종료일"}
@@ -700,13 +769,123 @@ function StoryRecommendation({ book }: { book: Book }) {
   </section>;
 }
 
+function useBookRemoval() {
+  const { save } = useBookku();
+  const { askConfirm, toast } = useFeedback();
+  const [removing, setRemoving] = useState(false);
+
+  async function removeBook(book: Book) {
+    if (removing) return false;
+    setRemoving(true);
+    try {
+      const confirmed = await askConfirm({
+        title: "책을 삭제할까요?",
+        message: `「${book.title}」의 독서 기록, 감상과 첨부도 함께 삭제돼요.`,
+        confirmText: "삭제",
+        danger: true,
+      });
+      if (!confirmed) return false;
+      await save("books/remove", { book: book.id });
+      toast.success("책을 삭제했어요.");
+      return true;
+    } catch (cause) {
+      toast.error((cause as Error).message);
+      return false;
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  return { removing, removeBook };
+}
+
+export function BookTotalPages({ book, inline = false, disabled = false }: { book: Book; inline?: boolean; disabled?: boolean }) {
+  const { save } = useBookku();
+  const { toast } = useFeedback();
+  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const details = useRef<HTMLDetailsElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const saveTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(saveTimer.current), []);
+
+  const minimum = Math.max(1, book.current_page);
+  const isValid = (value: string) => /^\d+$/.test(value) && Number(value) >= minimum && Number(value) <= maximumBookPages;
+
+  async function savePages() {
+    if (disabled || saving || !input.current) return;
+    const value = input.current.value.trim();
+    const pages = Number(value);
+    if (!isValid(value)) {
+      toast.error(`${minimum}~${maximumBookPages}쪽 사이의 전체 쪽수를 입력해 주세요.`);
+      input.current.focus();
+      return;
+    }
+    setSaving(true);
+    try {
+      if (pages !== book.total_pages) await save("books/total-pages", { book: book.id, pages });
+      const restoreFocus = inline && document.activeElement === input.current;
+      setEditing(false);
+      if (restoreFocus) requestAnimationFrame(() => trigger.current?.focus());
+      if (details.current) details.current.open = false;
+    } catch (cause) {
+      toast.error((cause as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (inline) return <span className="bk-story-total-pages-inline">
+    {editing ? <>
+      <input ref={input} className="bk-story-total-pages-value" type="text" aria-label="전체 쪽수" defaultValue={book.total_pages ?? ""}
+        inputMode="numeric" disabled={disabled} readOnly={saving} autoFocus onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => {
+          window.clearTimeout(saveTimer.current);
+          const value = event.currentTarget.value.trim();
+          if (isValid(value) && Number(value) !== book.total_pages) {
+            saveTimer.current = window.setTimeout(() => void savePages(), 900);
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            window.clearTimeout(saveTimer.current);
+            void savePages();
+          }
+          if (event.key === "Escape" && !saving) {
+            event.preventDefault();
+            window.clearTimeout(saveTimer.current);
+            setEditing(false);
+            requestAnimationFrame(() => trigger.current?.focus());
+          }
+        }} />
+      <span>쪽</span>
+    </> : <><button ref={trigger} type="button" disabled={disabled} className="bk-story-total-pages-value"
+      aria-label={`전체 쪽수 ${book.total_pages}쪽 수정`} onClick={() => setEditing(true)}>{book.total_pages}</button>쪽</>}
+  </span>;
+
+  return <details className="bk-story-total-pages" ref={details}>
+    <summary>{book.total_pages === null ? "전체 쪽수 입력" : "전체 쪽수 수정"}</summary>
+    <div className="bk-form bk-story-total-pages-controls">
+      <label>전체 쪽수<input key={book.total_pages} ref={input} type="text"
+        defaultValue={book.total_pages ?? ""} inputMode="numeric" disabled={saving} onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          void savePages();
+        }} /></label>
+      <button className="bk-chip" type="button" disabled={saving} onClick={() => void savePages()}>쪽수 저장</button>
+    </div>
+  </details>;
+}
+
 export function BookDetail() {
   const { id } = useParams();
   const { state } = useLocation();
   const navigate = useNavigate();
   const { data, save } = useBookku();
-  const { askConfirm, toast } = useFeedback();
-  const [deleting, setDeleting] = useState(false);
+  const { toast } = useFeedback();
+  const { removing, removeBook } = useBookRemoval();
   const [savingFavorite, setSavingFavorite] = useState(false);
   const pageEntry = useRef<StoryPageEntryHandle>(null);
   const closing = useRef(false);
@@ -714,27 +893,6 @@ export function BookDetail() {
   function returnToSource() {
     if (state?.bookStoryFrom && window.history.state?.idx > 0) navigate(-1);
     else navigate(state?.bookStoryFrom === "/settings" ? "/settings" : "/books", { replace: true });
-  }
-
-  async function removeBook() {
-    if (!book || deleting) return;
-    const confirmed = await askConfirm({
-      title: "책을 삭제할까요?",
-      message: "이 책의 독서 기록, 감상과 첨부도 함께 삭제돼요.",
-      confirmText: "삭제",
-      danger: true,
-    });
-    if (!confirmed) return;
-    setDeleting(true);
-    try {
-      await save("books/remove", { book: book.id });
-      returnToSource();
-      toast.success("책을 삭제했어요.");
-    } catch (cause) {
-      toast.error((cause as Error).message);
-    } finally {
-      setDeleting(false);
-    }
   }
 
   async function close() {
@@ -754,9 +912,9 @@ export function BookDetail() {
   const hasReview = (record: Reading) => record.text || record.quote || record.mood || record.photo_id || record.drawing_id;
   const reviews = records.filter(hasReview);
   const percent = book ? bookPercent(book) : null;
-  const completed = !!book && book.total_pages !== null && book.current_page >= book.total_pages;
+  const completed = !!book && isBookCompleted(book);
   const { started, ended } = book ? bookReadingDates(book, records) : { started: "", ended: undefined };
-  const finished = completed ? ended : undefined;
+  const finished = completed ? book?.manually_completed_on ?? ended : undefined;
   const year = localDay().slice(0, 4);
   let annualPosition = 0;
   if (finished?.startsWith(year)) {
@@ -768,19 +926,16 @@ export function BookDetail() {
         completionDays.set(record.book_id, item.reading_ended_on ?? record.day);
       }
     }
+    for (const item of data.books) {
+      if (item.manually_completed_on) completionDays.set(item.id, item.manually_completed_on);
+    }
     const completedThisYear = [...completionDays].filter(([, day]) => day.startsWith(year));
     completedThisYear.sort(([, first], [, second]) => first.localeCompare(second));
     annualPosition = completedThisYear.findIndex(([bookId]) => bookId === id) + 1;
   }
 
-  const addReview = book && (
-    <Link className={`action-button bk-story-add-review${reviews.length ? " action-primary" : ""}`}
-      to={`/record/${book.id}?mode=reflection`} state={{ fromBookStory: true }}>
-      <span aria-hidden="true">+</span> 감상 추가하기
-    </Link>
-  );
   return (
-    <Overlay title="책 이야기" size="large" className="bk-book-story" historyEntry={false} onClose={close} busy={deleting}>
+    <Overlay title="책 이야기" size="large" className="bk-book-story" historyEntry={false} onClose={close} busy={removing}>
       {book ? <div className="bk-story-content">
         <span className="bk-story-reading-state" data-completed={completed}>{completed ? "완독" : "읽는 중"}</span>
         <section className="bk-book-summary">
@@ -789,7 +944,7 @@ export function BookDetail() {
             {percent !== null && <span className="bk-story-status" data-completed={completed}>{percent}%</span>}
           </div>
           <h3>{book.title}</h3>
-          {book.author && <p>{book.author}</p>}
+          {(book.author || book.publisher) && <p>{[book.author, book.publisher].filter(Boolean).join(" · ")}</p>}
           <div className="bk-story-summary-actions">
             <button className="bk-story-like" type="button" aria-pressed={!!book.favorite} disabled={savingFavorite}
               onClick={async () => {
@@ -798,30 +953,34 @@ export function BookDetail() {
                 catch (cause) { toast.error((cause as Error).message); }
                 finally { setSavingFavorite(false); }
               }}><span className="bk-story-like-heart" aria-hidden="true" />좋아요</button>
-            {book.total_pages !== null && <span className="bk-story-milestone"><img src={completionBookmark} alt="" />완독 {annualPosition}권째</span>}
+            {(book.total_pages !== null || annualPosition > 0) && <span className="bk-story-milestone"><img src={completionBookmark} alt="" />완독 {annualPosition}권째</span>}
           </div>
         </section>
+        {book.isbn && <LibraryBookDetails key={book.isbn} isbn={book.isbn} showAlternateCover={!book.cover_url && !book.cover_id} />}
         {book.featured_slot !== null && <StoryRecommendation key={book.id} book={book} />}
         <section className="bk-story-progress">
+          {book.total_pages === null && <p className="bk-story-page-label">{bookPageLabel(book)}</p>}
           <StoryPageEntry key={book.id} ref={pageEntry} book={book} started={started} ended={ended}
             latestPageRecord={latestPageRecord} minimumPage={minimumPage} />
+          {book.total_pages === null && <BookTotalPages key={book.id} book={book} />}
         </section>
         <section className="bk-story-reviews">
-          <header><h3><img src={journalIcon} alt="" />독서감상</h3><span>{reviews.length}편 기록됨</span></header>
-          {reviews.length ? <>
-            {addReview}
-            {reviews.map((record) => <ReadingCard key={record.id} record={record} fromBookStory />)}
-          </> : <div className="bk-story-empty">
+          <header>
+            <h3><img src={journalIcon} alt="" />독서감상</h3>
+            <Link className="bk-chip bk-story-add-review" to={`/record/${book.id}?mode=reflection`} state={{ fromBookStory: true }}>
+              <span aria-hidden="true">+</span> 감상 추가하기
+            </Link>
+          </header>
+          {reviews.length ? reviews.map((record) => <ReadingCard key={record.id} record={record} fromBookStory />) : <div className="bk-story-empty">
             <span className="bk-story-quote-icon" aria-hidden="true">❞</span>
             <strong>아직 작성된 독서감상이 없어요</strong>
             <p>마음을 울린 첫 구절을 기록해 보세요 ✨</p>
-            {addReview}
           </div>}
         </section>
         <footer className="bk-story-delete">
-          <Button variant="danger" disabled={deleting} onClick={removeBook}>
-            <img src={trashIcon} alt="" /> 책 삭제하기
-          </Button>
+          <Button variant="danger" disabled={removing} onClick={async () => {
+            if (await removeBook(book)) returnToSource();
+          }}><img src={trashIcon} alt="" /> 책 삭제하기</Button>
         </footer>
       </div> : <MissingBook />}
     </Overlay>
@@ -923,7 +1082,7 @@ const readingStatuses = [
 ] as const;
 
 function readingStatus(book: Book) {
-  if (book.total_pages !== null && book.current_page >= book.total_pages) return "complete";
+  if (isBookCompleted(book)) return "complete";
   return book.current_page > 0 ? "reading" : "unstarted";
 }
 
@@ -983,7 +1142,9 @@ function ReadingBookPicker({ onClose }: { onClose: () => void }) {
       className="bk-reading-picker" onClose={onClose} historyEntry={false}
       footer={<p><span aria-hidden="true">☕</span> 책을 고르면 쪽수와 생각을 남길 수 있어요.</p>}>
       <button type="button" className="action-button bk-reading-add" onClick={() => setAdding(true)}>
-        <span aria-hidden="true">＋</span> {data.books.length ? "내 서재에 없는 새 책 등록하고 기록하기" : "새 책 등록하기"}
+        <span className="bk-reading-add-icon" aria-hidden="true"><img src={openBookIcon} alt="" /></span>
+        <span>새 책 등록하기</span>
+        <span className="bk-reading-add-arrow" aria-hidden="true" />
       </button>
       <div className="bk-reading-controls">
         <ReadingBookSearch search={search} onChange={setSearch} />

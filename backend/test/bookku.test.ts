@@ -56,6 +56,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
       sessions.push(login.headers.get("set-cookie")!.split(";")[0]);
     }
     const [owner, other] = sessions;
+    assert.equal((await get("/ready", owner)).status, 200);
     assert.equal((await get("/auth/admin", owner)).status, 403);
     const { user } = await (await get("/auth/me", owner)).json();
     const book = randomUUID();
@@ -201,9 +202,14 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/furniture/buy", { item: "shelf-pink" }, owner)).status, 409);
     await pool.query(`INSERT INTO attendance_rewards (user_id, day, coins)
       SELECT $1, current_date - n, 10 FROM generate_series(1, 20) AS n`, [user.id]);
+    const archivedPurchase = await post("/bookku/furniture/buy", { item: "shelf-pink" }, owner);
+    assert.equal(archivedPurchase.status, 409);
+    assert.equal((await archivedPurchase.json()).error.code, "ITEM_ARCHIVED");
+    await pool.query("UPDATE furniture SET shop_archived = false WHERE id = 'shelf-pink'");
     for (const result of await Promise.all([0, 1].map(() => post("/bookku/furniture/buy", { item: "shelf-pink" }, owner)))) {
       assert.equal(result.status, 204);
     }
+    await pool.query("UPDATE furniture SET shop_archived = true WHERE id = 'shelf-pink'");
     assert.equal((await post("/bookku/furniture/apply", { item: "shelf-pink" }, owner)).status, 204);
     assert.equal((await post("/bookku/furniture/apply", { item: "shelf-pink", position: { x: 1, y: 1 } }, owner)).status, 400);
     data = await (await get("/bookku", owner)).json();
@@ -292,12 +298,52 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await get("/bookku/images/" + savedPhoto, owner)).status, 404);
 
     const bookWithoutPages = randomUUID();
-    assert.equal((await post("/bookku/books", { id: bookWithoutPages, title: "쪽수 없는 책", pages: null }, owner)).status, 201);
+    assert.equal((await post("/bookku/books", { id: bookWithoutPages, title: "쪽수 없는 책", publisher: "직접 입력한 출판사", pages: null }, owner)).status, 201);
     assert.equal((await post("/bookku/records", { id: randomUUID(), book: bookWithoutPages, lastPage: 12 }, owner)).status, 200);
     const booksAfterReading = (await (await get("/bookku", owner)).json()).books;
     const bookAfterReading = booksAfterReading.find((entry: { id: string }) => entry.id === bookWithoutPages);
+    assert.equal(bookAfterReading.publisher, "직접 입력한 출판사");
     assert.equal(bookAfterReading.total_pages, null);
     assert.equal(bookAfterReading.current_page, 12);
+
+    const firstReflection = { id: randomUUID(), book: bookWithoutPages, reflectionPage: 20, text: "스무 쪽 감상" };
+    const earlierReflection = { id: randomUUID(), book: bookWithoutPages, reflectionPage: 8, text: "여덟 쪽 감상" };
+    assert.equal((await post("/bookku/records", firstReflection, owner)).status, 200);
+    assert.equal((await post("/bookku/records", earlierReflection, owner)).status, 200);
+    const { records: reflections } = await (await get("/bookku", owner)).json();
+    assert.equal(reflections.find((entry: { id: string }) => entry.id === firstReflection.id).last_page, 20);
+    const savedLocation = reflections.find((entry: { id: string }) => entry.id === earlierReflection.id);
+    assert.equal(savedLocation.reflection_page, 8);
+    assert.equal(savedLocation.last_page, null);
+
+    const manualCompletion = { book: bookWithoutPages, completed: true };
+    assert.equal((await post("/bookku/books/completion", manualCompletion, other)).status, 404);
+    assert.equal((await post("/bookku/books/completion", manualCompletion, owner)).status, 204);
+    assert.equal((await post("/bookku/books/completion", manualCompletion, owner)).status, 204);
+    const completedBook = (await (await get("/bookku", owner)).json()).books
+      .find((entry: { id: string }) => entry.id === bookWithoutPages);
+    assert.match(completedBook.manually_completed_on, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(completedBook.total_pages, null);
+    assert.equal(completedBook.current_page, 20);
+    assert.equal((await post("/bookku/books/completion", { ...manualCompletion, completed: false }, owner)).status, 204);
+    const reopenedBook = (await (await get("/bookku", owner)).json()).books
+      .find((entry: { id: string }) => entry.id === bookWithoutPages);
+    assert.equal(reopenedBook.manually_completed_on, null);
+
+    assert.equal((await post("/bookku/books/total-pages", { book: bookWithoutPages, pages: 19 }, owner)).status, 400);
+    assert.equal((await post("/bookku/books/total-pages", { book: bookWithoutPages, pages: 200 }, owner)).status, 204);
+    assert.equal((await post("/bookku/books/completion", { ...manualCompletion, completed: false }, owner)).status, 204);
+    const sizedBook = (await (await get("/bookku", owner)).json()).books
+      .find((entry: { id: string }) => entry.id === bookWithoutPages);
+    assert.equal(sizedBook.total_pages, 200);
+    assert.equal(sizedBook.current_page, 20);
+
+    assert.equal((await post("/bookku/books/total-pages", { book: bookWithoutPages, pages: 240 }, other)).status, 404);
+    assert.equal((await post("/bookku/books/total-pages", { book: bookWithoutPages, pages: 240 }, owner)).status, 204);
+    const resizedBook = (await (await get("/bookku", owner)).json()).books
+      .find((entry: { id: string }) => entry.id === bookWithoutPages);
+    assert.equal(resizedBook.total_pages, 240);
+    assert.equal(resizedBook.current_page, 20);
 
     const subscription = { endpoint, keys: { p256dh: key, auth: randomBytes(16).toString("base64url") } };
     assert.equal((await post("/push/subscribe", subscription, owner)).status, 204);

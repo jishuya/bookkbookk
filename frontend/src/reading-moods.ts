@@ -1,9 +1,9 @@
-import happy from "../../screen/logreading/happy.png";
-import angry from "../../screen/logreading/angry.png";
-import curious from "../../screen/logreading/curious.png";
-import sad from "../../screen/logreading/sad.png";
-import scared from "../../screen/logreading/scared.png";
-import touched from "../../screen/logreading/touched.png";
+import happy from "./assets/bookku/reading/moods/happy.png";
+import angry from "./assets/bookku/reading/moods/angry.png";
+import curious from "./assets/bookku/reading/moods/curious.png";
+import sad from "./assets/bookku/reading/moods/sad.png";
+import scared from "./assets/bookku/reading/moods/scared.png";
+import touched from "./assets/bookku/reading/moods/touched.png";
 
 export const readingMoods = [
   [happy, "신나요"], [angry, "화나요"], [curious, "궁금해요"], [sad, "슬퍼요"], [scared, "무서워요"],

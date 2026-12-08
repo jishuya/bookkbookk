@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { LoadingState } from "./page-state";
 import { request } from "./api";
-import openBookIcon from "./assets/bookku/stat-icon-open-book.webp";
+import openBookIcon from "./assets/bookku/reading/icons/stat-icon-open-book.webp";
 
 export type BookSearchResult = {
   title: string;
@@ -218,14 +218,8 @@ function decodeBookDescription(value: string) {
   });
 }
 
-export function LibraryBookDetails({ isbn, showAlternateCover = false, registration, onPages }: {
-  isbn: string;
-  showAlternateCover?: boolean;
-  onPages?: (pages: number | null) => void;
-  registration?: { coverUrl: string | null; publicationYear: string | null; coverActions: (hasCover: boolean) => ReactNode };
-}) {
-  const [details, setDetails] = useState<BookDetails>();
-  const [failed, setFailed] = useState(false);
+export function useLibraryBookDetails(isbn: string | null, showAlternateCover = false, onPages?: (pages: number | null) => void) {
+  const [result, setResult] = useState<{ isbn: string; details?: BookDetails; failed?: boolean }>();
 
   useEffect(() => {
     if (!isbn) return;
@@ -234,16 +228,34 @@ export function LibraryBookDetails({ isbn, showAlternateCover = false, registrat
     request<BookDetails>(`/api/bookku/books/details?${params}`, { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return;
-        setDetails(data);
+        setResult({ isbn, details: data });
         onPages?.(data?.pages ?? null);
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        setFailed(true);
+        setResult({ isbn, failed: true });
         onPages?.(null);
       });
     return () => controller.abort();
   }, [isbn, onPages, showAlternateCover]);
+  const current = result?.isbn === isbn ? result : undefined;
+  return { isbn, showAlternateCover, details: current?.details, failed: current?.failed };
+}
+
+type LibraryRegistration = { coverUrl: string | null; publicationYear: string | null; coverActions: (hasCover: boolean) => ReactNode };
+
+export function LibraryBookDetails({ isbn, showAlternateCover, registration, onPages }: {
+  isbn: string;
+  showAlternateCover?: boolean;
+  onPages?: (pages: number | null) => void;
+  registration: LibraryRegistration;
+}) {
+  const library = useLibraryBookDetails(isbn, showAlternateCover, onPages);
+  return <LibraryBookDetailsContent {...library} registration={registration} />;
+}
+
+export function LibraryBookDetailsContent({ isbn, showAlternateCover, details, failed, publisher, registration }:
+  ReturnType<typeof useLibraryBookDetails> & { publisher?: string | null; registration?: LibraryRegistration }) {
 
   const publicationDate = details?.publicationDate || registration?.publicationYear;
   const published = publicationDate && <time dateTime={publicationDate}>
@@ -255,10 +267,20 @@ export function LibraryBookDetails({ isbn, showAlternateCover = false, registrat
   const cover = coverUrl && <img key={coverUrl} className="bk-preview-image" src={coverUrl}
     alt={registration?.coverUrl ? "책 표지 미리보기" : "예스24 책 표지"} referrerPolicy="no-referrer"
     onError={(event) => { event.currentTarget.hidden = true; }} />;
-  const description = details?.description && <div className="bk-book-introduction">
-    <p>{decodeBookDescription(details.description)}</p>
-    <small>출처 · 도서관 정보나루</small>
-  </div>;
+  const introduction = details?.description && decodeBookDescription(details.description);
+  const description = introduction && (registration
+    ? <div className="bk-book-introduction">
+      <p>{introduction}</p>
+      <small>출처 · 도서관 정보나루</small>
+    </div>
+    : <details className="bk-book-introduction">
+      <summary className="bk-story-book-info-row">
+        <span className="bk-story-date-label">책 소개</span>
+        <span className="bk-story-book-info-box">
+          <span className="bk-story-introduction-text">{introduction}</span>
+        </span>
+      </summary>
+    </details>);
 
   const coverCredit = product && alternateCover &&
     <a className="bk-registration-cover-credit" href={product.productUrl} target="_blank" rel="noreferrer"
@@ -271,13 +293,15 @@ export function LibraryBookDetails({ isbn, showAlternateCover = false, registrat
         <dd className="bk-registration-publication-value">{published}</dd>
       </div>
     </dl>}
-    {!registration && published && <p>출판 {published}</p>}
     {(registration || cover || description) && <div className="bk-registration-preview" data-with-cover={!!cover && !!description}>
       {registration && <strong className="overlay-subtitle bk-registration-preview-title">책 표지</strong>}
       {cover && <div className="bk-registration-cover">{cover}{coverCredit}</div>}
       {description}
       {registration?.coverActions(!!cover)}
     </div>}
+    {!registration && publisher && <p className="bk-story-book-info-row">
+      <span className="bk-story-date-label">출판사</span><span>{publisher}</span>
+    </p>}
     {isbn && !details && !failed && <p role="status">책 정보를 불러오는 중…</p>}
     {failed && <p role="status">도서관 상세 정보를 불러오지 못했어요.</p>}
   </div>;

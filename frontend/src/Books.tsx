@@ -3,55 +3,29 @@ import { Button } from "./ui";
 import { useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type Ref } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { findReflectionTags, hasReflection, imageUrl, isBookCompleted, localDay, maximumBookPages, preparePhoto, shiftMonth, summarize, useBookku, type Book, type Reading } from "./bookku-data";
-import { BookSearch, LibraryBookDetails, type BookSearchResult } from "./BookSearch";
+import { BookSearch, LibraryBookDetails, LibraryBookDetailsContent, useLibraryBookDetails, type BookSearchResult } from "./BookSearch";
 import { Overlay } from "./Overlay";
 import { MediaCarousel } from "./MediaCarousel";
 import { readingMoodImage } from "./reading-moods";
 import { useAuth } from "./auth";
 import { useFeedback } from "./feedback";
 import { homeIcons } from "./home-icons";
-import openBookIcon from "./assets/bookku/stat-icon-open-book.webp";
-import completionBookmark from "./assets/bookku/story-completion-bookmark.webp";
-import pencilIcon from "./assets/bookku/home-icon-pencil.webp";
-import journalIcon from "./assets/bookku/home-icon-journal.webp";
-import calendarIcon from "./assets/bookku/home-icon-attendance.webp";
-import heartIcon from "../../screen/icon/heart.png";
-import trashIcon from "../../screen/icon/trash.png";
+import openBookIcon from "./assets/bookku/reading/icons/stat-icon-open-book.webp";
+import pencilIcon from "./assets/bookku/reading/icons/home-icon-pencil.webp";
+import journalIcon from "./assets/bookku/reading/icons/home-icon-journal.webp";
+import calendarIcon from "./assets/bookku/reading/icons/home-icon-attendance.webp";
+import heartIcon from "./assets/bookku/reading/icons/heart.png";
+import trashIcon from "./assets/bookku/reading/icons/trash.png";
 
-const sampleBindingImages = import.meta.glob<string>("./assets/bookku/sample-bindings/*.webp", {
+const conceptCoverImages = import.meta.glob<string>("../../design/concepts/*/*-cover.{png,webp}", {
   eager: true, import: "default", query: "?url",
 });
-
-const sampleBindings = [
-  { name: "botanical" },
-  { name: "celestial" },
-  { name: "literary" },
-  { name: "coastal", darkTitle: true },
-  { name: "alpine" },
-  { name: "woodland" },
-  { name: "wildflower", darkTitle: true },
-  { name: "gothic" },
-  { name: "ocean" },
-  { name: "entomology", darkTitle: true },
-  { name: "library" },
-  { name: "canyon" },
-  { name: "heron", darkTitle: true },
-  { name: "cartography" },
-  { name: "winter", darkTitle: true },
-  { name: "alice-tea-party" },
-  { name: "beanstalk-cloud-kingdom", darkTitle: true },
-  { name: "matchlight-winter-window" },
-  { name: "cinderella-pumpkin-coach", darkTitle: true },
-  { name: "bremen-puppet-theatre" },
-  { name: "mermaid-coral-palace" },
-  { name: "gingerbread-cottage", darkTitle: true },
-  { name: "rapunzel-flower-tower", darkTitle: true },
-  { name: "swan-silver-lake", darkTitle: true },
-  { name: "oz-emerald-gate" },
-].map(({ name, darkTitle }) => ({
-  cover: sampleBindingImages[`./assets/bookku/sample-bindings/${name}-cover.webp`],
-  spine: sampleBindingImages[`./assets/bookku/sample-bindings/${name}-spine.webp`],
-  titleColor: darkTitle ? "#2b1a12" : "#fff0c6",
+const conceptSpineImages = import.meta.glob<string>("../../design/concepts/*/*-spine.{png,webp}", {
+  eager: true, import: "default", query: "?url",
+});
+const conceptBindings = Object.keys(conceptCoverImages).sort().map((path) => ({
+  cover: conceptCoverImages[path],
+  spine: conceptSpineImages[path.replace(/-cover(?=\.)/, "-spine")] ?? conceptCoverImages[path],
 }));
 
 export const bookPercent = (book: Book, page = book.current_page) =>
@@ -61,32 +35,26 @@ const bookPageLabel = (book: Book) => book.total_pages === null
   : `${book.current_page} / ${book.total_pages}쪽`;
 export const featuredSlots = [1, 2, 3, 4, 5, 6];
 
-export function BookCover({ book, fallbackArt, hideTitle = false, sampleWhenMissing = false, spine = false, page }: {
-  book: Book; fallbackArt?: string; hideTitle?: boolean; sampleWhenMissing?: boolean; spine?: boolean; page?: number;
+export function BookCover({ book, hideTitle = false, spine = false, page }: {
+  book: Book; hideTitle?: boolean; spine?: boolean; page?: number;
 }) {
   const progress = bookPercent(book, page);
   const [failedUrls, setFailedUrls] = useState<string[]>([]);
-  const url = [book.cover_id ? imageUrl(book.cover_id) : undefined, book.cover_url, fallbackArt]
+  const url = [book.cover_id ? imageUrl(book.cover_id) : undefined, book.cover_url]
     .find((source) => source && !failedUrls.includes(source));
   const markFailed = (source: string) => setFailedUrls((failed) => [...failed, source]);
-  let sample;
-  if (!url && sampleWhenMissing) {
-    let index = 0;
-    for (const character of book.id) index = (index * 31 + character.charCodeAt(0)) % sampleBindings.length;
-    sample = sampleBindings[index];
-  }
+  // Derive a stable selection so the same book has matching art on every screen.
+  let index = 0;
+  for (const character of book.id) index = (index * 31 + character.charCodeAt(0)) % conceptBindings.length;
+  const sample = conceptBindings[index];
   if (spine) {
-    const spineUrl = url ?? sample?.spine;
-    return spineUrl ? <img src={spineUrl} alt="" loading="lazy"
-      className={sample ? "bk-home-spine-cover bk-home-spine-sample" : "bk-home-spine-cover"}
-      referrerPolicy="no-referrer" onError={url ? () => markFailed(url) : undefined} /> : null;
+    return <img src={url ?? sample.spine} alt="" loading="lazy"
+      className={url ? "bk-home-spine-cover" : "bk-home-spine-cover bk-home-spine-sample"}
+      referrerPolicy="no-referrer" onError={url ? () => markFailed(url) : undefined} />;
   }
-  if (sample) return <div className="bk-cover bk-sample-cover" style={{ color: sample.titleColor }}>
+  if (!url) return <div className="bk-cover bk-sample-cover">
     <img src={sample.cover} alt="" />
     <strong aria-hidden={hideTitle || undefined}>{book.title}</strong>
-  </div>;
-  if (!url) return <div className="bk-cover bk-cover-placeholder" style={{ background: `linear-gradient(0deg,#ffc993 ${progress ?? 0}%,#fff1d3 ${progress ?? 0}%)` }}>
-    <span aria-hidden="true">📖</span>{!hideTitle && <strong>{book.title}</strong>}
   </div>;
   return <div className="bk-cover">
     <img src={url} alt="" className="bk-cover-muted" referrerPolicy="no-referrer" onError={() => markFailed(url)} />
@@ -138,7 +106,7 @@ export function Bookshelf() {
         return book ? <div className="bk-shelf-book-slot" key={book.id}>
           <div className="bk-shelf-cover-slot">
             <Link to={`/books/${book.id}`} state={{ bookStoryFrom: "/books" }} className="bk-book" aria-label={book.title}>
-              <BookCover book={book} hideTitle sampleWhenMissing />
+              <BookCover book={book} hideTitle />
             </Link>
             <button className="bk-shelf-remove" type="button" aria-label={`${book.title} 삭제하기`}
               disabled={removing} onClick={() => void removeBook(book)}><span aria-hidden="true">×</span></button>
@@ -539,6 +507,19 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
     return () => window.clearTimeout(timer);
   }, [draft, canSave, saving, saveFailed, calendar, draggingPointer, startedOn, endedOn, entered]);
 
+  const dateFields = <fieldset className="bk-story-date-fields" disabled={disabled}>
+    <legend className="sr-only">날짜</legend>
+    <div className="bk-story-date-range">
+      <span className="bk-story-date-label" aria-hidden="true">날짜</span>
+      <div className="bk-story-date-controls">
+        <button className="bk-story-date-trigger" type="button" aria-label="시작일" aria-haspopup="dialog"
+          onClick={() => setCalendar("start")}><img src={calendarIcon} alt="" /><time dateTime={startedOn}>{startedOn.replaceAll("-", ".")}</time></button>
+        <span aria-hidden="true">–</span>
+        <button className="bk-story-date-trigger" type="button" aria-label="종료일" aria-haspopup="dialog"
+          onClick={() => setCalendar("end")}><img src={calendarIcon} alt="" /><time dateTime={endedOn}>{endedOn.replaceAll("-", ".")}</time></button>
+      </div>
+    </div>
+  </fieldset>;
   const Entry = draft ? "div" : "form";
   return <Entry className="bk-story-page-entry" onChange={() => setSaveFailed(false)} onSubmit={draft ? undefined : (event) => {
     event.preventDefault();
@@ -547,7 +528,7 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
     if (canSave && !saveFailed && draggingPointer === undefined && event.relatedTarget &&
       !event.currentTarget.contains(event.relatedTarget)) void submit(entered);
   }}>
-    {totalPages !== null && (showProgress || draft) && <div className="bk-story-progress-track">
+    {totalPages !== null && <div className="bk-story-progress-track">
       {showProgress && <input type="range" aria-label="독서 진행률" aria-valuetext={`${progressPage} / ${totalPages}쪽`}
         min={0} max={totalPages} value={progressPage} disabled={disabled}
         style={{ "--story-progress": `${progressPage / totalPages * 100}%` } as CSSProperties}
@@ -555,23 +536,9 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
           if (!draft && event.isPrimary && event.button === 0) setDraggingPointer(event.pointerId);
         }}
         onChange={(event) => setPage(String(Math.min(maximumPage, Math.max(minimumPage, event.target.valueAsNumber))))} />}
-      <span>{progressPage} / {draft
-        ? <BookTotalPages key={book.id} book={book} inline disabled={disabled} />
-        : <>{totalPages}쪽</>}</span>
+      <span>{progressPage} / <BookTotalPages key={book.id} book={book} inline disabled={disabled} /></span>
     </div>}
-    <fieldset className="bk-story-date-fields" disabled={disabled}>
-      <legend className="sr-only">날짜</legend>
-      <div className="bk-story-date-range">
-        <span className="bk-story-date-label" aria-hidden="true">날짜</span>
-        <div className="bk-story-date-controls">
-          <button className="bk-story-date-trigger" type="button" aria-label="시작일" aria-haspopup="dialog"
-            onClick={() => setCalendar("start")}><img src={calendarIcon} alt="" /><time dateTime={startedOn}>{startedOn.replaceAll("-", ".")}</time></button>
-          <span aria-hidden="true">–</span>
-          <button className="bk-story-date-trigger" type="button" aria-label="종료일" aria-haspopup="dialog"
-            onClick={() => setCalendar("end")}><img src={calendarIcon} alt="" /><time dateTime={endedOn}>{endedOn.replaceAll("-", ".")}</time></button>
-        </div>
-      </div>
-    </fieldset>
+    {draft && dateFields}
     <div className="bk-story-page-fields">
       <label htmlFor={inputId}>페이지 <span className="sr-only">마지막으로 읽은 쪽</span></label>
       <div className="bk-story-page-controls">
@@ -609,6 +576,7 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
           }}>{book.manually_completed_on ? "완독 취소" : "완독"}</button>}
       </div>
     </div>
+    {!draft && dateFields}
     {calendar && <StoryCalendar label={calendar === "start" ? "시작일" : "종료일"}
       value={calendar === "start" ? startedOn : endedOn} min={calendar === "end" ? startedOn : undefined}
       onClose={() => setCalendar(undefined)} onSelect={(day) => {
@@ -780,7 +748,7 @@ function useBookRemoval() {
     try {
       const confirmed = await askConfirm({
         title: "책을 삭제할까요?",
-        message: `「${book.title}」의 독서 기록, 감상과 첨부도 함께 삭제돼요.`,
+        message: "독서 기록도 함께 삭제돼요",
         confirmText: "삭제",
         danger: true,
       });
@@ -890,6 +858,8 @@ export function BookDetail() {
   const pageEntry = useRef<StoryPageEntryHandle>(null);
   const closing = useRef(false);
   const book = data.books.find((item) => item.id === id);
+  const library = useLibraryBookDetails(book?.isbn ?? null, !!book && !book.cover_url && !book.cover_id);
+  const publicationYear = library.details?.publicationDate?.slice(0, 4);
   function returnToSource() {
     if (state?.bookStoryFrom && window.history.state?.idx > 0) navigate(-1);
     else navigate(state?.bookStoryFrom === "/settings" ? "/settings" : "/books", { replace: true });
@@ -911,24 +881,29 @@ export function BookDetail() {
   const minimumPage = latestPageRecord ? previousPageRecord?.last_page ?? 1 : book?.current_page ?? 0;
   const hasReview = (record: Reading) => record.text || record.quote || record.mood || record.photo_id || record.drawing_id;
   const reviews = records.filter(hasReview);
+  const addReviewLink = book && <Link className="bk-chip bk-story-add-review" to={`/record/${book.id}?mode=reflection`} state={{ fromBookStory: true }}>
+    <span aria-hidden="true">+</span> 감상 추가하기
+  </Link>;
   const percent = book ? bookPercent(book) : null;
   const completed = !!book && isBookCompleted(book);
   const { started, ended } = book ? bookReadingDates(book, records) : { started: "", ended: undefined };
   const finished = completed ? book?.manually_completed_on ?? ended : undefined;
-  const year = localDay().slice(0, 4);
   let annualPosition = 0;
-  if (finished?.startsWith(year)) {
+  if (id && finished) {
+    const year = finished.slice(0, 4);
     const books = new Map(data.books.map((item) => [item.id, item]));
     const completionDays = new Map<string, string>();
     for (const record of [...data.records].reverse()) {
       const item = books.get(record.book_id);
-      if (record.last_page !== null && record.last_page === item?.total_pages && !completionDays.has(record.book_id)) {
+      if (item && isBookCompleted(item) && record.last_page !== null &&
+        record.last_page === item.total_pages && !completionDays.has(record.book_id)) {
         completionDays.set(record.book_id, item.reading_ended_on ?? record.day);
       }
     }
     for (const item of data.books) {
       if (item.manually_completed_on) completionDays.set(item.id, item.manually_completed_on);
     }
+    completionDays.set(id, finished);
     const completedThisYear = [...completionDays].filter(([, day]) => day.startsWith(year));
     completedThisYear.sort(([, first], [, second]) => first.localeCompare(second));
     annualPosition = completedThisYear.findIndex(([bookId]) => bookId === id) + 1;
@@ -940,11 +915,18 @@ export function BookDetail() {
         <span className="bk-story-reading-state" data-completed={completed}>{completed ? "완독" : "읽는 중"}</span>
         <section className="bk-book-summary">
           <div className="bk-detail-cover">
-            <BookCover book={book} hideTitle sampleWhenMissing />
+            <BookCover book={book} hideTitle />
+            {completed && <div className="bk-story-milestone-corner">
+              <span className="bk-story-milestone"><span aria-hidden="true">★</span> 완독{annualPosition > 0 && ` ${annualPosition}권째`}</span>
+            </div>}
             {percent !== null && <span className="bk-story-status" data-completed={completed}>{percent}%</span>}
           </div>
           <h3>{book.title}</h3>
-          {(book.author || book.publisher) && <p>{[book.author, book.publisher].filter(Boolean).join(" · ")}</p>}
+          {(publicationYear || book.author) && <p>
+            {publicationYear && <time className="bk-story-publication-year" dateTime={publicationYear}>{publicationYear}년</time>}
+            {publicationYear && book.author && " "}
+            {book.author}
+          </p>}
           <div className="bk-story-summary-actions">
             <button className="bk-story-like" type="button" aria-pressed={!!book.favorite} disabled={savingFavorite}
               onClick={async () => {
@@ -953,28 +935,26 @@ export function BookDetail() {
                 catch (cause) { toast.error((cause as Error).message); }
                 finally { setSavingFavorite(false); }
               }}><span className="bk-story-like-heart" aria-hidden="true" />좋아요</button>
-            {(book.total_pages !== null || annualPosition > 0) && <span className="bk-story-milestone"><img src={completionBookmark} alt="" />완독 {annualPosition}권째</span>}
           </div>
         </section>
-        {book.isbn && <LibraryBookDetails key={book.isbn} isbn={book.isbn} showAlternateCover={!book.cover_url && !book.cover_id} />}
         {book.featured_slot !== null && <StoryRecommendation key={book.id} book={book} />}
         <section className="bk-story-progress">
           {book.total_pages === null && <p className="bk-story-page-label">{bookPageLabel(book)}</p>}
           <StoryPageEntry key={book.id} ref={pageEntry} book={book} started={started} ended={ended}
             latestPageRecord={latestPageRecord} minimumPage={minimumPage} />
-          {book.total_pages === null && <BookTotalPages key={book.id} book={book} />}
+          {book.total_pages === null && <BookTotalPages key={`total-pages-${book.id}`} book={book} />}
+          <LibraryBookDetailsContent key={`library-${book.id}`} {...library} publisher={book.publisher} />
         </section>
         <section className="bk-story-reviews">
           <header>
             <h3><img src={journalIcon} alt="" />독서감상</h3>
-            <Link className="bk-chip bk-story-add-review" to={`/record/${book.id}?mode=reflection`} state={{ fromBookStory: true }}>
-              <span aria-hidden="true">+</span> 감상 추가하기
-            </Link>
+            {reviews.length > 0 && addReviewLink}
           </header>
           {reviews.length ? reviews.map((record) => <ReadingCard key={record.id} record={record} fromBookStory />) : <div className="bk-story-empty">
             <span className="bk-story-quote-icon" aria-hidden="true">❞</span>
             <strong>아직 작성된 독서감상이 없어요</strong>
             <p>마음을 울린 첫 구절을 기록해 보세요 ✨</p>
+            {addReviewLink}
           </div>}
         </section>
         <footer className="bk-story-delete">
@@ -1061,7 +1041,7 @@ export function FeaturedBookPicker({ onClose, initialSlot }: { onClose: () => vo
           data-selecting={book.id === pendingChange?.bookId || undefined}
           disabled={busy || (!targetSlot && book.featured_slot === null)}
           onClick={() => void change(book)}>
-          <BookCover book={book} hideTitle sampleWhenMissing />
+          <BookCover book={book} hideTitle />
           <span className="bk-choose-book-info">
             <strong>{book.title}</strong>
             <small>{bookPageLabel(book)}{book.total_pages !== null && ` · ${bookPercent(book)}%`}</small>
@@ -1097,15 +1077,15 @@ export function ReadingBookSearch({ search, onChange }: { search: string; onChan
   </div>;
 }
 
-export function ReadingBookRow({ book, to, fromFavorites = false, sampleWhenMissing = false }: {
-  book: Book; to: string; fromFavorites?: boolean; sampleWhenMissing?: boolean;
+export function ReadingBookRow({ book, to, fromFavorites = false }: {
+  book: Book; to: string; fromFavorites?: boolean;
 }) {
   const status = readingStatus(book);
   const percent = bookPercent(book);
   return <Link className="bk-choose-book" data-status={status} to={to}
     state={fromFavorites ? { bookStoryFrom: "/settings" } : undefined} replace={fromFavorites}>
     <span className="bk-reading-cover" aria-hidden="true">
-      <BookCover book={book} hideTitle sampleWhenMissing={sampleWhenMissing} />
+      <BookCover book={book} hideTitle />
       {status === "complete" && <span className="bk-reading-celebration" />}
     </span>
     <span className="bk-choose-book-info">
@@ -1154,7 +1134,7 @@ function ReadingBookPicker({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="bk-choose-list bk-reading-list" key={filter + ":" + query}>
-        {books.map((book) => <ReadingBookRow key={book.id} book={book} to={`/record/${book.id}`} sampleWhenMissing />)}
+        {books.map((book) => <ReadingBookRow key={book.id} book={book} to={`/record/${book.id}`} />)}
         {!books.length && <p role="status">{data.books.length ? "조건에 맞는 책이 없어요." : "오늘 읽은 책을 먼저 등록해요."}</p>}
       </div>
     </Overlay>

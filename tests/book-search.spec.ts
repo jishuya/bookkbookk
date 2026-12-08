@@ -38,7 +38,8 @@ test("registers library editions with an optional manually entered page count", 
       ? { title: "어린 왕자 초판", author: "생텍쥐페리", publisher: "수정한 출판사", pages: null, coverUrl: null,
         cover: expect.stringMatching(/^data:image\/jpeg;base64,/) }
       : { title: "어린 왕자", author: "생텍쥐페리", pages: 128, isbn: "9781234567897", coverUrl });
-    books.push({ id: book.id, title: book.title, author: book.author, total_pages: book.pages, current_page: 0, cover_id: null, cover_url: book.coverUrl, isbn: book.isbn });
+    books.push({ id: book.id, title: book.title, author: book.author, publisher: book.publisher,
+      total_pages: book.pages, current_page: 0, cover_id: null, cover_url: book.coverUrl, isbn: book.isbn });
     return route.fulfill({ json: {} });
   });
 
@@ -122,15 +123,37 @@ test("registers library editions with an optional manually entered page count", 
   await expect(cover).toHaveAttribute("src", coverUrl);
   await expect(cover).toHaveJSProperty("naturalWidth", 1);
   await page.getByRole("link", { name: "어린 왕자", exact: true }).click();
-  await expect(story.getByText("2024-05-17")).toBeVisible();
+  const progress = story.locator(".bk-story-progress");
+  await expect(progress.getByText("예시 출판사", { exact: true })).toBeVisible();
+  await expect(story.locator(".bk-book-summary > p")).toHaveText("2024년 생텍쥐페리");
+  await expect(story.locator(".bk-story-publication-year")).toHaveCSS("color", "rgb(117, 106, 96)");
+  for (const label of ["출판사", "책 소개"]) {
+    await expect(progress.locator(".bk-story-date-label").getByText(label, { exact: true })).toBeVisible();
+  }
   await expect(story.getByText(/전체 쪽수 참고/)).toHaveCount(0);
-  await expect(story.getByText("책 소개", { exact: true })).toHaveCount(0);
-  await expect(story.getByText("<별>에서 온 어린 왕자의 이야기입니다.")).toBeVisible();
+  const introduction = story.getByText("<별>에서 온 어린 왕자의 이야기입니다.");
+  await expect(introduction).toBeVisible();
+  const order = await progress.evaluate((card) => Array.from(card.querySelectorAll(
+    ":scope > .bk-story-page-entry > :is(.bk-story-progress-track, .bk-story-page-fields, .bk-story-date-fields), " +
+    ":scope > .bk-library-book-details > .bk-registration-preview > .bk-book-introduction",
+  ), (element) => element.className));
+  expect(order).toEqual([
+    "bk-story-progress-track", "bk-story-page-fields", "bk-story-date-fields", "bk-book-introduction",
+  ]);
+  const credit = story.getByText("출처 · 도서관 정보나루");
+  await expect(introduction).toHaveCSS("-webkit-line-clamp", "2");
+  await expect(credit).toHaveCount(0);
+  await introduction.click();
+  await expect(introduction).toHaveCSS("-webkit-line-clamp", "none");
+  await expect(credit).toHaveCount(0);
+  await introduction.click();
+  await expect(introduction).toHaveCSS("-webkit-line-clamp", "2");
 
   await page.goto("/books");
   await firstEdition.click();
   await story.locator(".bk-story-page-controls").getByRole("button", { name: "완독", exact: true }).click();
   await expect(story.locator(".bk-story-page-controls").getByRole("button", { name: "완독 취소" })).toBeVisible();
+  await expect(story.locator(".bk-story-milestone")).toHaveText("★ 완독 1권째");
 
   await page.goto("/");
   const room = page.getByRole("region", { name: "북카페 책장" });
@@ -141,6 +164,7 @@ test("registers library editions with an optional manually entered page count", 
   await spine.click();
   await story.locator(".bk-story-page-controls").getByRole("button", { name: "완독 취소" }).click();
   await expect(story.locator(".bk-story-page-controls").getByRole("button", { name: "완독", exact: true })).toBeVisible();
+  await expect(story.locator(".bk-story-milestone")).toHaveCount(0);
   await story.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(spine).toHaveCount(0);
 });
@@ -248,15 +272,22 @@ test("adds a reflection on an earlier page without moving reading progress backw
   await story.getByText("전체 쪽수 입력", { exact: true }).click();
   await story.getByRole("textbox", { name: "전체 쪽수" }).fill("200");
   await story.getByRole("button", { name: "쪽수 저장" }).click();
-  await expect(story.getByText("20 / 200쪽", { exact: true })).toBeVisible();
   await expect(story.getByRole("slider", { name: "독서 진행률" })).toHaveAttribute("aria-valuetext", "20 / 200쪽");
+  const storyTotalPages = story.getByRole("button", { name: "전체 쪽수 200쪽 수정" });
+  await expect(storyTotalPages).toHaveText("200");
+  await storyTotalPages.click();
+  const storyTotalPagesInput = story.getByRole("textbox", { name: "전체 쪽수" });
+  await storyTotalPagesInput.fill("220");
+  await storyTotalPagesInput.press("Enter");
+  await expect(story.getByRole("button", { name: "전체 쪽수 220쪽 수정" })).toBeVisible();
+  await expect(story.getByRole("slider", { name: "독서 진행률" })).toHaveAttribute("aria-valuetext", "20 / 220쪽");
 
   await page.goto("/record/my-book");
   await expect(page.getByText("책을 읽고 어떤 생각이 들었나요?", { exact: true })).toHaveCount(0);
   await expect(page.getByText("전체 쪽수 수정", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "전체 쪽수 200쪽 수정" }).click();
+  await page.getByRole("button", { name: "전체 쪽수 220쪽 수정" }).click();
   const totalPages = page.getByRole("textbox", { name: "전체 쪽수" });
-  await expect(totalPages).toHaveValue("200");
+  await expect(totalPages).toHaveValue("220");
   await totalPages.fill("240");
   await expect(page.locator(".bk-story-total-pages-inline").getByRole("button", { name: "저장" })).toHaveCount(0);
   await expect(page.getByRole("slider", { name: "독서 진행률" })).toHaveAttribute("aria-valuetext", "20 / 240쪽");

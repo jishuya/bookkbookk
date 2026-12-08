@@ -406,7 +406,7 @@ body:has(.bk-nav) .toast-stack {
   padding: clamp(1rem, 4vw, 1.5rem) clamp(1.1rem, 7vw, 3rem) clamp(1.25rem, 5.5vw, 2.2rem);
   border: 0;
   background: transparent;
-  border-image: url("./assets/bookku/small-modal-frame.webp") 82 125 88 145 fill / 2.5rem 3.25rem 2.75rem stretch;
+  border-image: url("./assets/bookku/feedback/small-modal-frame.webp") 82 125 88 145 fill / 2.5rem 3.25rem 2.75rem stretch;
   box-shadow: none;
   filter: drop-shadow(0 .45rem .65rem rgb(73 44 22 / 20%));
 }
@@ -429,7 +429,7 @@ body:has(.bk-nav) .toast-stack {
   content: "";
   flex: 0 0 clamp(2.4rem, 11vw, 4.25rem);
   aspect-ratio: 1;
-  background: url("./assets/bookku/small-modal-book.webp") center / contain no-repeat;
+  background: url("./assets/bookku/feedback/small-modal-book.webp") center / contain no-repeat;
 }
 
 .overlay--small .overlay-title span {
@@ -471,7 +471,7 @@ body:has(.bk-nav) .toast-stack {
 .overlay--large.overlay--modal > .overlay-panel {
   padding: 3.35rem 0 2.8rem;
   border: 0;
-  border-image: url("./assets/bookku/large-modal-frame.webp") 181 145 138 248 fill / 4.65rem 3.65rem 3.4rem 7rem stretch;
+  border-image: url("./assets/bookku/feedback/large-modal-frame.webp") 181 145 138 248 fill / 4.65rem 3.65rem 3.4rem 7rem stretch;
   background: transparent;
   box-shadow: none;
   filter: drop-shadow(0 .55rem .9rem rgb(61 35 24 / 28%));
@@ -495,13 +495,13 @@ body:has(.bk-nav) .toast-stack {
   place-items: center;
   min-height: 3.45rem;
   padding: .75rem 1.2rem .35rem;
-  border-image: url("./assets/bookku/large-modal-title.webp") 78 145 67 145 fill / 1.45rem 2.6rem 1.15rem stretch;
+  border-image: url("./assets/bookku/feedback/large-modal-title.webp") 78 145 67 145 fill / 1.45rem 2.6rem 1.15rem stretch;
   color: #55301c;
 }
 
 .overlay--large .overlay-subtitle {
   padding-inline-start: 1.35rem;
-  background: url("./assets/bookku/large-modal-star.webp") left top .18em / 1rem auto no-repeat;
+  background: url("./assets/bookku/feedback/large-modal-star.webp") left top .18em / 1rem auto no-repeat;
 }
 
 .overlay--large > .overlay-panel > .overlay-header > .overlay-close-icon {
@@ -560,7 +560,7 @@ body:has(.bk-nav) .toast-stack {
   column-gap: .35rem;
   min-height: 2.7rem;
   padding-inline-start: 3.15rem;
-  background: url("./assets/bookku/nav-books.webp") left center / 2.65rem auto no-repeat;
+  background: url("./assets/bookku/navigation/nav-books.webp") left center / 2.65rem auto no-repeat;
 }
 .overlay--sheet .overlay-title {
   color: #593219;

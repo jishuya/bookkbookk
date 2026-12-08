@@ -6,13 +6,13 @@ import { BookkuContext, type BookkuData } from "./bookku-data";
 import { BackButton } from "./ui";
 import { LoadingState, OfflineNotice, PageBoundary } from "./page-state";
 import { clearStaleOverlayEntry } from "./overlay-history";
-import homeIcon from "./assets/bookku/nav-home.webp";
-import booksIcon from "./assets/bookku/nav-books.webp";
-import recordIcon from "./assets/bookku/nav-record.webp";
-import shopIcon from "./assets/bookku/nav-shop.webp";
-import journalIcon from "./assets/bookku/nav-journal.webp";
+import homeIcon from "./assets/bookku/navigation/nav-home.webp";
+import booksIcon from "./assets/bookku/navigation/nav-books.webp";
+import recordIcon from "./assets/bookku/navigation/nav-record.webp";
+import shopIcon from "./assets/bookku/navigation/nav-shop.webp";
+import journalIcon from "./assets/bookku/navigation/nav-journal.webp";
 import coffee from "./assets/bookku/stickers/coffee.webp";
-import settingsIcon from "../../screen/icon/setting.png";
+import settingsIcon from "./assets/bookku/navigation/settings.png";
 
 const tabs = [
   ["/", homeIcon, "북카페"], ["/books", booksIcon, "내 책장"], ["/record", recordIcon, "기록하기"],

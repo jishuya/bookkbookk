@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type PointerEvent, type ChangeEvent } from "react";
 
-import crayonIcon from "../../screen/icon/crayon.png";
-import eraserIcon from "../../screen/icon/eraser.png";
-import penIcon from "../../screen/icon/pen.png";
-import pictureIcon from "../../screen/icon/picture.png";
-import stickerIcon from "../../screen/icon/sticker.png";
-import trashIcon from "../../screen/icon/trash.png";
-import undoIcon from "../../screen/icon/undo.svg";
+import crayonIcon from "./assets/bookku/reading/icons/crayon.png";
+import eraserIcon from "./assets/bookku/reading/icons/eraser.png";
+import penIcon from "./assets/bookku/reading/icons/pen.png";
+import pictureIcon from "./assets/bookku/reading/icons/picture.png";
+import stickerIcon from "./assets/bookku/reading/icons/sticker.png";
+import trashIcon from "./assets/bookku/reading/icons/trash.png";
+import undoIcon from "./assets/bookku/reading/icons/undo.svg";
 
 const colors = [
   ["#986443", "갈색"], ["#ed797d", "분홍"], ["#efa98f", "살구"], ["#ecc628", "노랑"],

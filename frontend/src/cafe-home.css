@@ -330,7 +330,7 @@
   z-index: -1;
   inset: 0;
   border-radius: 1cqi;
-  background: url("./assets/bookku/home-book-spine.webp") center / 100% 100% no-repeat;
+  background: url("./assets/bookku/home/home-book-spine.webp") center / 100% 100% no-repeat;
   filter: var(--spine-filter);
 }
 .bk-home-spine-cover {

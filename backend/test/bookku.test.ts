@@ -76,11 +76,12 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/favorites", { book, favorite: true }, other)).status, 404);
     assert.equal((await post("/bookku/favorites", { book, favorite: true }, owner)).status, 204);
     let data = await (await get("/bookku", owner)).json();
-    for (const [id, category] of [["plant-basic", "plant"], ["light-basic", "ornament"]] as const) {
-      const item = data.furniture.find((entry: { id: string }) => entry.id === id);
-      assert.equal(item?.price, 60, id);
-      assert.equal(item?.owned, false, id);
-      assert.equal(data.room[category], undefined, id);
+    const basicLight = data.furniture.find((item: { id: string }) => item.id === "light-basic");
+    assert.equal(basicLight.price, 60);
+    assert.equal(basicLight.owned, false);
+    assert.equal(data.room.ornament, undefined);
+    for (const deleted of ["plant-basic", "shelf-pink", "decor-purple-bear", "signboard-garden"]) {
+      assert(!data.furniture.some((item: { id: string }) => item.id === deleted), deleted);
     }
     assert.equal(data.books.length, 1);
     assert.equal(data.books[0].favorite, true);
@@ -90,12 +91,10 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal(data.books[0].isbn, bookBody.isbn);
     for (const id of [
       "decor-basic", "decor-green-bear", "decor-mint-bear", "decor-pink-checkered",
-      "decor-purple-bear", "decor-purple-cat", "decor-squirrel", "decor-yellow-bear",
+      "decor-purple-cat", "decor-squirrel", "decor-yellow-bear",
     ]) {
       assert(data.furniture.some((item: { id: string; category: string }) => item.id === id && item.category === "decor"), id);
     }
-    assert(data.furniture.some((item: { id: string; category: string }) =>
-      item.id === "signboard-garden" && item.category === "signboard"));
     assert.equal((await get("/bookku/images/" + data.books[0].cover_id, owner)).headers.get("content-type"), "image/png");
     assert.equal((await get("/bookku/images/" + data.books[0].cover_id, other)).status, 404);
     const record = randomUUID();
@@ -199,22 +198,22 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal(recommended.story_ribbon, textOnlyRecommendation.story_ribbon);
     assert.equal((await post("/bookku/story-recommendation", { book, recommendation: "", rating: 0 }, owner)).status, 204);
     assert.equal((await (await get("/bookku", owner)).json()).books[0].story_ribbon, null);
-    assert.equal((await post("/bookku/furniture/buy", { item: "shelf-pink" }, owner)).status, 409);
+    assert.equal((await post("/bookku/furniture/buy", { item: "shelf-pink" }, owner)).status, 404);
+    await pool.query("UPDATE furniture SET shop_archived = true WHERE id = 'shelf-frog-pond'");
     await pool.query(`INSERT INTO attendance_rewards (user_id, day, coins)
       SELECT $1, current_date - n, 10 FROM generate_series(1, 20) AS n`, [user.id]);
-    const archivedPurchase = await post("/bookku/furniture/buy", { item: "shelf-pink" }, owner);
+    const archivedPurchase = await post("/bookku/furniture/buy", { item: "shelf-frog-pond" }, owner);
     assert.equal(archivedPurchase.status, 409);
     assert.equal((await archivedPurchase.json()).error.code, "ITEM_ARCHIVED");
-    await pool.query("UPDATE furniture SET shop_archived = false WHERE id = 'shelf-pink'");
-    for (const result of await Promise.all([0, 1].map(() => post("/bookku/furniture/buy", { item: "shelf-pink" }, owner)))) {
+    await pool.query("UPDATE furniture SET shop_archived = false WHERE id = 'shelf-frog-pond'");
+    for (const result of await Promise.all([0, 1].map(() => post("/bookku/furniture/buy", { item: "shelf-frog-pond" }, owner)))) {
       assert.equal(result.status, 204);
     }
-    await pool.query("UPDATE furniture SET shop_archived = true WHERE id = 'shelf-pink'");
-    assert.equal((await post("/bookku/furniture/apply", { item: "shelf-pink" }, owner)).status, 204);
-    assert.equal((await post("/bookku/furniture/apply", { item: "shelf-pink", position: { x: 1, y: 1 } }, owner)).status, 400);
+    assert.equal((await post("/bookku/furniture/apply", { item: "shelf-frog-pond" }, owner)).status, 204);
+    assert.equal((await post("/bookku/furniture/apply", { item: "shelf-frog-pond", position: { x: 1, y: 1 } }, owner)).status, 400);
     data = await (await get("/bookku", owner)).json();
     assert.equal(data.coins, 40);
-    assert.equal(data.room.shelf, "shelf-pink");
+    assert.equal(data.room.shelf, "shelf-frog-pond");
     assert.equal(data.books[0].featured_slot, 6);
     assert.equal(data.books[0].current_page, 50);
 
@@ -238,7 +237,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.deepEqual(restoredRoom.roomPositions.ornament, { x: 7.25, y: -4.5 });
     const changes = [{ item: ornament, visible: false }, { item: "table-basic", position: { x: 5, y: -2, scale: 1.2 } }];
     assert.equal((await post("/bookku/furniture/apply", { changes: [
-      changes[0], { item: "shelf-pink", position: { x: 1, y: 0 } },
+      changes[0], { item: "shelf-frog-pond", position: { x: 1, y: 0 } },
     ] }, owner)).status, 400);
     assert.equal((await (await get("/bookku", owner)).json()).room.ornament, ornament);
     assert.equal((await post("/bookku/furniture/apply", { changes }, owner)).status, 204);
@@ -344,6 +343,21 @@ test("verified account, reading transactions, media isolation, furniture, and mi
       .find((entry: { id: string }) => entry.id === bookWithoutPages);
     assert.equal(resizedBook.total_pages, 240);
     assert.equal(resizedBook.current_page, 20);
+
+    const restoredShelf = "shelf-purple";
+    const restoredData = await (await get("/bookku", owner)).json();
+    const restoredItem = restoredData.furniture.find((item: { id: string }) => item.id === restoredShelf);
+    assert.equal(restoredItem.shop_archived, false);
+    assert.equal(restoredItem.attendance_required, 0);
+    assert.equal(restoredItem.price, 180);
+    assert.equal(restoredItem.owned, false);
+    await pool.query("UPDATE attendance_rewards SET coins = coins + 180 WHERE user_id = $1 AND day = current_date - 1", [user.id]);
+    const beforePurchase = await (await get("/bookku", owner)).json();
+    assert.equal((await post("/bookku/furniture/buy", { item: restoredShelf }, owner)).status, 204);
+    assert.equal((await post("/bookku/furniture/buy", { item: restoredShelf }, owner)).status, 204);
+    const afterPurchase = await (await get("/bookku", owner)).json();
+    assert.equal(afterPurchase.coins, beforePurchase.coins - 180);
+    assert.equal(afterPurchase.furniture.find((item: { id: string }) => item.id === restoredShelf).owned, true);
 
     const subscription = { endpoint, keys: { p256dh: key, auth: randomBytes(16).toString("base64url") } };
     assert.equal((await post("/push/subscribe", subscription, owner)).status, 204);

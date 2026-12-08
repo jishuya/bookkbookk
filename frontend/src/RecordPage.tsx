@@ -6,16 +6,16 @@ import { Drawing } from "./Drawing";
 import { useFeedback } from "./feedback";
 import { Overlay } from "./Overlay";
 import { Button } from "./ui";
-import coinIcon from "./assets/bookku/home-icon-coin.webp";
+import coinIcon from "./assets/bookku/reading/icons/home-icon-coin.webp";
 import { MediaCarousel } from "./MediaCarousel";
 import { readingMoods } from "./reading-moods";
-import bookIcon from "../../screen/icon/book2.png";
-import cameraIcon from "../../screen/icon/camera.png";
-import clipIcon from "../../screen/icon/clip.png";
-import pencilIcon from "../../screen/icon/pencil.png";
-import heartIcon from "../../screen/icon/heart.png";
-import starIcon from "../../screen/icon/star.png";
-import noteIcon from "../../screen/icon/note.png";
+import bookIcon from "./assets/bookku/reading/icons/book2.png";
+import cameraIcon from "./assets/bookku/reading/icons/camera.png";
+import clipIcon from "./assets/bookku/reading/icons/clip.png";
+import pencilIcon from "./assets/bookku/reading/icons/pencil.png";
+import heartIcon from "./assets/bookku/reading/icons/heart.png";
+import starIcon from "./assets/bookku/reading/icons/star.png";
+import noteIcon from "./assets/bookku/reading/icons/note.png";
 
 const thoughtQuestions = [
   "가장 기억에 남는 장면은?",
@@ -145,7 +145,7 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     ? Math.max(firstAllowedPage, Number.isSafeInteger(enteredPage) ? enteredPage : previous)
     : previous);
   const bookSummary = <div className="bk-review-book-summary">
-    <BookCover book={book} hideTitle sampleWhenMissing page={previewPage} />
+    <BookCover book={book} hideTitle page={previewPage} />
     <div className="bk-review-book-details">
       <div className="bk-review-book-title">
         <strong>{book.title}</strong>

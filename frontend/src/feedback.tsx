@@ -3,10 +3,10 @@ import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
 import { getActiveOverlay, Overlay, subscribeToActiveOverlay } from "./Overlay";
 import { Button } from "./ui";
-import alertArt from "./assets/bookku/modal-alert.webp";
-import confirmArt from "./assets/bookku/modal-confirm.webp";
-import successArt from "./assets/bookku/modal-success.webp";
-import infoArt from "./assets/bookku/toast-info.webp";
+import alertArt from "./assets/bookku/feedback/modal-alert.webp";
+import confirmArt from "./assets/bookku/feedback/modal-confirm.webp";
+import successArt from "./assets/bookku/feedback/modal-success.webp";
+import infoArt from "./assets/bookku/feedback/toast-info.webp";
 
 type Kind = "success" | "error" | "warning" | "info";
 type ToastOptions = { duration?: number; key?: string };

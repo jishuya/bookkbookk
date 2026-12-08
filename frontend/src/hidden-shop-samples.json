@@ -1,0 +1,9 @@
+[
+  {"id": "background-home", "category": "background", "name": "북카페 배경", "color": "#ead5bc", "price": 0, "attendance_required": 0},
+  {"id": "button-home", "category": "button", "name": "북카페 버튼", "color": "#ead5bc", "price": 0, "attendance_required": 0},
+  {"id": "light-wall", "category": "ornament", "name": "꽃잎 벽등", "color": "#f8cf7f", "price": 80, "attendance_required": 0},
+  {"id": "light-basic", "category": "ornament", "name": "따뜻한 조명", "color": "#f8cf7f", "price": 60, "attendance_required": 0},
+  {"id": "light-star", "category": "ornament", "name": "별빛 조명", "color": "#f4aa67", "price": 60, "attendance_required": 0},
+  {"id": "ornament-none", "category": "ornament", "name": "소품 없음", "color": "#ead5bc", "price": 0, "attendance_required": 0},
+  {"id": "light-antique-lantern", "category": "ornament", "name": "호박빛 랜턴 벽등", "color": "#b5754d", "price": 80, "attendance_required": 0}
+]

@@ -1,11 +1,19 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-export function MediaCarousel({ slides, trackClassName }: {
+export function MediaCarousel({ slides, trackClassName, revealSlide }: {
   slides: { label: string; content: ReactNode }[];
   trackClassName: string;
+  revealSlide?: { index: number };
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
+
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    if (track && revealSlide) {
+      track.scrollTo({ left: revealSlide.index * track.clientWidth, behavior: "instant" });
+    }
+  }, [revealSlide]);
 
   return <>
     <div ref={trackRef} className={`bk-media-carousel-track ${trackClassName}`}

@@ -2,12 +2,11 @@ import { RequestError } from "./api";
 import { Button } from "./ui";
 import { useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type Ref } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { findReflectionTags, hasReflection, imageUrl, isBookCompleted, localDay, maximumBookPages, preparePhoto, shiftMonth, summarize, useBookku, type Book, type Reading } from "./bookku-data";
+import { findReflectionTags, hasReflection, imageUrl, isBookCompleted, localDay, maximumBookPages, preparePhoto, readingPhotoIds, shiftMonth, summarize, useBookku, type Book, type Reading } from "./bookku-data";
 import { BookSearch, LibraryBookDetails, LibraryBookDetailsContent, useLibraryBookDetails, type BookSearchResult } from "./BookSearch";
 import { Overlay } from "./Overlay";
 import { MediaCarousel } from "./MediaCarousel";
 import { readingMoodImage } from "./reading-moods";
-import { useAuth } from "./auth";
 import { useFeedback } from "./feedback";
 import { homeIcons } from "./home-icons";
 import openBookIcon from "./assets/bookku/reading/icons/stat-icon-open-book.webp";
@@ -317,7 +316,11 @@ export function ReadingCard({ record, book, fromBookStory = false }: {
   record: Reading; book?: Book; fromBookStory?: boolean;
 }) {
   const [zoom, setZoom] = useState<{ source: string; label: string }>();
-  const media = [[record.drawing_id, "그림"], [record.photo_id, "사진"]] as const;
+  const photos = readingPhotoIds(record);
+  const media: [string | null, string][] = [
+    [record.drawing_id, "그림"],
+    ...photos.map((id, index): [string, string] => [id, photos.length === 1 ? "사진" : `사진 ${index + 1}`]),
+  ];
   const slides = media.flatMap(([id, label]) => {
     if (!id) return [];
     const source = imageUrl(id);
@@ -350,7 +353,7 @@ export function ReadingCard({ record, book, fromBookStory = false }: {
       {fromBookStory ? <>
         {book && <strong>{book.title}</strong>}
         <div className="bk-story-record-date">{date}{pages}</div>
-        {slides.length > 0 && <span className="bk-story-record-label">{record.photo_id ? "사진 기록" : "그림 기록"}</span>}
+        {slides.length > 0 && <span className="bk-story-record-label">{photos.length > 0 ? "사진 기록" : "그림 기록"}</span>}
       </> : <>
         <div className="bk-journal-record-meta">
           <div>{book && <strong>{book.title}</strong>}{pages}</div>
@@ -593,23 +596,11 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
   </Entry>;
 }
 
-const storyRibbonColors = ["chestnut", "forest", "burgundy", "teal"] as const;
-
-export function storyRibbonColor(book: Book) {
-  if (book.story_ribbon != null) return storyRibbonColors[book.story_ribbon];
-  let hash = 2166136261;
-  for (const character of book.id) {
-    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
-  }
-  return storyRibbonColors[(hash >>> 0) % storyRibbonColors.length];
-}
-
 export function storyRecommendationText(book: Book) {
   return (book.story_recommendation ?? book.featured_reason ?? "").trim();
 }
 
 function StoryRecommendation({ book }: { book: Book }) {
-  const { state: account } = useAuth();
   const { save } = useBookku();
   const { askConfirm, toast } = useFeedback();
   const recommendation = storyRecommendationText(book);
@@ -676,64 +667,64 @@ function StoryRecommendation({ book }: { book: Book }) {
   }
 
   const saved = !empty && draft === undefined;
-  return <section className="bk-story-feature" data-empty={empty} data-saved={saved}
-    data-ribbon={saved ? storyRibbonColor(book) : undefined}>
-    {empty ? <>
-      <header className="bk-story-feature-heading">
+  return <section className="bk-story-feature" data-empty={empty} data-saved={saved}>
+    <div className="bk-story-feature-paper">
+      {empty ? <>
         <span className="bk-story-quote-icon" aria-hidden="true">❞</span>
-        <strong>아직 등록된 한줄평이 없어요</strong>
-      </header>
-      <p className="bk-story-feature-empty-description">이 책을 읽고 느낀 점을 한줄평으로 남겨보세요<span aria-hidden="true"> ✨</span></p>
-      <button type="button" className="action-button bk-story-feature-start" onClick={edit}>
-        <img src={pencilIcon} alt="" />한줄평 남기기
-      </button>
-    </> : draft === undefined
-      ? <>
-          <div className="bk-story-band-heading">
-            {recommendation && <span className="bk-story-band-label"><span aria-hidden="true" />책방지기 추천</span>}
-            {rating > 0 && <span className="bk-story-saved-rating" role="img" aria-label={`별점 5점 만점에 ${rating}점`}>
-              <span>{"★".repeat(rating)}{"☆".repeat(5 - rating)}</span>{rating.toFixed(1)}
-            </span>}
-          </div>
-          <button type="button" className="bk-story-feature-note" data-quote={!!recommendation}
-            disabled={saving} onClick={edit}>{recommendation || "한줄평 남기기"}</button>
-          <div className="bk-story-feature-footer">
-            {recommendation && account.kind === "user" && <span className="bk-story-feature-author">{account.user.display_name} 추천</span>}
-            <div className="bk-story-feature-menu" onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
-            }} onKeyDown={(event) => {
-              if (menuOpen && event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                closeMenu();
-              }
-            }}>
-              <button ref={menuTrigger} type="button" className="bk-story-edit" aria-label="한줄평 메뉴"
-                aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined} disabled={saving}
-                onClick={() => setMenuOpen(!menuOpen)}><span className="bk-story-edit-dots" aria-hidden="true">⋮</span></button>
-              {menuOpen && <div id={menuId} className="bk-story-record-action-list">
-                <button type="button" onClick={edit}>수정</button>
-                <button type="button" onClick={() => void removeRecommendation()}>삭제</button>
-              </div>}
+        <p className="bk-story-feature-empty-description">이 책을 읽고 느낀 점을 한줄평으로 남겨보세요<span aria-hidden="true"> ✨</span></p>
+        <button type="button" className="action-button bk-story-feature-start" onClick={edit}>
+          <img src={pencilIcon} alt="" />한줄평 남기기
+        </button>
+      </> : draft === undefined
+        ? <>
+            <div className="bk-story-band-heading">
+              {recommendation && <span className="bk-story-band-label"><span aria-hidden="true" />책방지기 추천</span>}
+              <div className="bk-story-feature-menu" onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+              }} onKeyDown={(event) => {
+                if (menuOpen && event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  closeMenu();
+                }
+              }}>
+                <button ref={menuTrigger} type="button" className="bk-story-edit" aria-label="한줄평 메뉴"
+                  aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined} disabled={saving}
+                  onClick={() => setMenuOpen(!menuOpen)}><span className="bk-story-edit-dots" aria-hidden="true">⋮</span></button>
+                {menuOpen && <div id={menuId} className="bk-story-record-action-list">
+                  <button type="button" onClick={edit}>수정</button>
+                  <button type="button" onClick={() => void removeRecommendation()}>삭제</button>
+                </div>}
+              </div>
             </div>
-          </div>
-        </>
-      : <form className="bk-story-recommendation-editor" onSubmit={submit} aria-busy={saving}>
-          <fieldset className="bk-story-rating" aria-label="별점" disabled={saving}>
-            {[1, 2, 3, 4, 5].map((value) => <label key={value}>
-              <input type="radio" name="rating" className="sr-only" aria-label={`${value}점`}
-                checked={draft.rating === value} onChange={() => setDraft({ ...draft, rating: value })} />
-              <span aria-hidden="true">{value <= draft.rating ? "★" : "☆"}</span>
-            </label>)}
-          </fieldset>
-          <textarea className="bk-story-feature-note" aria-label="한줄평 입력" placeholder="한줄평을 남겨보세요" autoFocus
-            rows={2} maxLength={240} value={draft.text} disabled={saving}
-            onChange={(event) => setDraft({ ...draft, text: event.target.value })} />
-          <div className="bk-story-recommendation-actions">
-            <button className="bk-chip" type="button" disabled={saving} onClick={() => setDraft(undefined)}>취소</button>
-            <button className="bk-chip" type="submit" disabled={saving}>{saving ? "저장 중…" : "저장"}</button>
-          </div>
-        </form>}
+            <button type="button" className="bk-story-feature-note" data-quote={!!recommendation}
+              disabled={saving} onClick={edit}>{recommendation || "한줄평 남기기"}</button>
+            {rating > 0 && <div className="bk-story-feature-footer">
+              <span className="bk-story-saved-rating" role="img" aria-label={`별점 5점 만점에 ${rating}점`}>
+                <span>{"★".repeat(rating)}{"☆".repeat(5 - rating)}</span>
+              </span>
+            </div>}
+          </>
+        : <form className="bk-story-recommendation-editor" onSubmit={submit} aria-busy={saving}>
+            <textarea className="bk-story-feature-note" aria-label="한줄평 입력" placeholder="한줄평을 남겨보세요" autoFocus
+              rows={2} maxLength={240} value={draft.text} disabled={saving}
+              onChange={(event) => setDraft({ ...draft, text: event.target.value })} />
+            <div className="bk-story-recommendation-actions">
+              <fieldset className="bk-story-rating" aria-label="별점" disabled={saving}>
+                <span className="bk-story-rating-label" aria-hidden="true">별점:</span>
+                {[1, 2, 3, 4, 5].map((value) => <label key={value}>
+                  <input type="radio" name="rating" className="sr-only" aria-label={`${value}점`}
+                    checked={draft.rating === value} onChange={() => setDraft({ ...draft, rating: value })} />
+                  <span aria-hidden="true">{value <= draft.rating ? "★" : "☆"}</span>
+                </label>)}
+              </fieldset>
+              <div className="bk-story-recommendation-buttons">
+                <button type="button" disabled={saving} onClick={() => setDraft(undefined)}>취소</button>
+                <button type="submit" disabled={saving}>{saving ? "저장 중…" : "저장"}</button>
+              </div>
+            </div>
+          </form>}
+    </div>
   </section>;
 }
 
@@ -879,7 +870,7 @@ export function BookDetail() {
   const pageRecords = records.filter((record) => record.last_page !== null);
   const [latestPageRecord, previousPageRecord] = pageRecords;
   const minimumPage = latestPageRecord ? previousPageRecord?.last_page ?? 1 : book?.current_page ?? 0;
-  const hasReview = (record: Reading) => record.text || record.quote || record.mood || record.photo_id || record.drawing_id;
+  const hasReview = (record: Reading) => record.mood || hasReflection(record);
   const reviews = records.filter(hasReview);
   const addReviewLink = book && <Link className="bk-chip bk-story-add-review" to={`/record/${book.id}?mode=reflection`} state={{ fromBookStory: true }}>
     <span aria-hidden="true">+</span> 감상 추가하기

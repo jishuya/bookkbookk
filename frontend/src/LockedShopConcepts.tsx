@@ -1,4 +1,8 @@
 import { categories, type Category } from "./bookku-data";
+import titleLeaf from "./assets/bookku/decorate/title-leaf-right.webp";
+import coinIcon from "./assets/bookku/reading/icons/home-icon-coin.webp";
+
+const lockedShelfPrice = 180;
 
 const concepts = [
   { id: "aladdin", name: "알라딘" },
@@ -24,12 +28,21 @@ export function LockedShopConcepts({ category }: { category: Category }) {
     const preview = previews[`./assets/bookku/decorate/locked-concepts/${id}/${category}.webp`];
     if (!preview) return null;
     return <article key={id} className="bk-card bk-product bk-product-locked">
-      <h2 className="bk-product-title">{name} {categories[category][1]}</h2>
+      <h2 className="bk-product-title">
+        {category === "shelf" && <span className="bk-product-leaf"><img src={titleLeaf} alt="" /></span>}
+        <span>{name} {categories[category][1]}</span>
+        {category === "shelf" && <span className="bk-product-leaf"><img src={titleLeaf} alt="" /></span>}
+      </h2>
       <div className="bk-product-locked-art">
         <img className="bk-furniture-art" src={preview} alt="" loading="lazy" />
         <span className="bk-product-lock" aria-hidden="true" />
       </div>
-      <p className="bk-product-status">잠김</p>
+      <div className="bk-product-actions">
+        {category === "shelf" && <p className="bk-product-status">
+          <img src={coinIcon} alt="" />{lockedShelfPrice}<span className="sr-only">코인</span>
+        </p>}
+        <button type="button" className="bk-chip" disabled>잠김</button>
+      </div>
     </article>;
   })}</>;
 }

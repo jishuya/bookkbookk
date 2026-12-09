@@ -76,6 +76,12 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/favorites", { book, favorite: true }, other)).status, 404);
     assert.equal((await post("/bookku/favorites", { book, favorite: true }, owner)).status, 204);
     let data = await (await get("/bookku", owner)).json();
+    assert.deepEqual(
+      data.furniture.filter((item: { owned: boolean }) => item.owned).map((item: { id: string }) => item.id).sort(),
+      ["awning-basic", "decor-basic", "floor-basic", "rug-basic", "shelf-basic", "signboard-basic", "sofa-basic", "table-basic", "wall-basic"],
+    );
+    assert.equal((await post("/bookku/furniture/apply", { item: "sofa-mermaid-coral-palace" }, owner)).status, 409);
+    assert.equal((await post("/bookku/furniture/apply", { item: "background-home" }, owner)).status, 409);
     const basicLight = data.furniture.find((item: { id: string }) => item.id === "light-basic");
     assert.equal(basicLight.price, 60);
     assert.equal(basicLight.owned, false);
@@ -285,16 +291,31 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal(correctionNote.text, correction.text);
 
     const savedCover = correctedCompletion.books.find((entry: { id: string }) => entry.id === book).cover_id;
-    const deletionNote = { id: randomUUID(), book, text: "삭제될 기록", photo: pixel };
+    const deletionNote = { id: randomUUID(), book, text: "삭제될 기록", drawing: pixel, photos: [pixel, pixel, pixel] };
     assert.equal((await post("/bookku/records", deletionNote, owner)).status, 200);
     const beforeDeletion = await (await get("/bookku", owner)).json();
-    const savedPhoto = beforeDeletion.records.find((entry: { id: string }) => entry.id === deletionNote.id).photo_id;
+    const saved = beforeDeletion.records.find((entry: { id: string }) => entry.id === deletionNote.id);
+    assert.equal(saved.photo_ids.length, 3);
+    assert.equal(saved.photo_id, saved.photo_ids[0]);
+    for (const image of [...saved.photo_ids, saved.drawing_id]) {
+      assert.equal((await get("/bookku/images/" + image, owner)).status, 200);
+      assert.equal((await get("/bookku/images/" + image, other)).status, 404);
+    }
+    const [removedPhoto, keptPhoto, lastPhoto] = saved.photo_ids;
+    const editPhotos = { id: deletionNote.id, book, edit: true, text: deletionNote.text };
+    assert.equal((await post("/bookku/records", { ...editPhotos, photos: [keptPhoto, lastPhoto] }, owner)).status, 200);
+    assert.equal((await get("/bookku/images/" + removedPhoto, owner)).status, 404);
+    const afterPhotoEdit = (await (await get("/bookku", owner)).json()).records.find((entry: { id: string }) => entry.id === deletionNote.id);
+    assert.deepEqual(afterPhotoEdit.photo_ids, [keptPhoto, lastPhoto]);
+    assert.equal(afterPhotoEdit.drawing_id, saved.drawing_id);
     assert.equal((await post("/bookku/books/remove", { book }, owner)).status, 204);
     const afterDeletion = await (await get("/bookku", owner)).json();
     assert(!afterDeletion.books.some((entry: { id: string }) => entry.id === book));
     assert(!afterDeletion.records.some((entry: { book_id: string }) => entry.book_id === book));
     assert.equal((await get("/bookku/images/" + savedCover, owner)).status, 404);
-    assert.equal((await get("/bookku/images/" + savedPhoto, owner)).status, 404);
+    for (const image of [keptPhoto, lastPhoto, saved.drawing_id]) {
+      assert.equal((await get("/bookku/images/" + image, owner)).status, 404);
+    }
 
     const bookWithoutPages = randomUUID();
     assert.equal((await post("/bookku/books", { id: bookWithoutPages, title: "쪽수 없는 책", publisher: "직접 입력한 출판사", pages: null }, owner)).status, 201);

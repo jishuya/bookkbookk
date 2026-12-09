@@ -6,6 +6,10 @@ import { ApiError } from "./api-error.js";
 import { originGuard, requireUser, type AuthConfig } from "./auth.js";
 
 type Queryable = Pool | PoolClient;
+const defaultFurnitureIds = [
+  "shelf-basic", "sofa-basic", "table-basic", "wall-basic", "rug-basic",
+  "decor-basic", "awning-basic", "signboard-basic", "floor-basic",
+];
 const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const moods = ["", "기뻐요", "신나요", "궁금해요", "슬퍼요", "몽글해요", "화나요", "감동이예요", "무서워요"];
 
@@ -72,6 +76,10 @@ async function attach(db: Queryable, owner: string, attachment: unknown) {
   return result.rows[0].id as string;
 }
 
+const maximumRecordPhotos = 5;
+const recordPhotoIds = `array_remove(ARRAY[r.photo_id], NULL) || ARRAY(
+  SELECT image_id FROM reading_record_photos WHERE record_id = r.id ORDER BY position)`;
+
 const growthTargets = [[0, 0], [3, 1], [7, 3], [15, 6], [30, 12], [60, 24]];
 const hasReflection = "(text <> '' OR quote <> '' OR drawing_id IS NOT NULL OR photo_id IS NOT NULL)";
 const readingDay = "(created_at AT TIME ZONE 'Asia/Seoul')::date";
@@ -118,11 +126,11 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
         reading_started_on::text, reading_ended_on::text, manually_completed_on::text, story_recommendation, story_ribbon, rating,
         COALESCE((SELECT max(last_page) FROM reading_records WHERE book_id = b.id), 0)::int AS current_page
         FROM books b WHERE user_id = $1 ORDER BY created_at DESC, id`, [owner]);
-      const records = await client.query(`SELECT r.id, r.book_id, (r.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day, r.last_page, r.reflection_page, r.text, r.quote, r.mood, r.drawing_id, r.photo_id,
+      const records = await client.query(`SELECT r.id, r.book_id, (r.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day, r.last_page, r.reflection_page, r.text, r.quote, r.mood, r.drawing_id, r.photo_id, ${recordPhotoIds} AS photo_ids,
         COALESCE(p.pages_read, 0)::int AS pages_read FROM reading_records r
         LEFT JOIN reading_record_progress p ON p.id = r.id WHERE r.user_id = $1 ORDER BY r.created_at DESC, r.id DESC`, [owner]);
-      const furniture = await client.query(`SELECT f.*, (f.price = 0 AND f.attendance_required = 0 OR i.item_id IS NOT NULL) AS owned
-        FROM furniture f LEFT JOIN inventory i ON i.item_id = f.id AND i.user_id = $1 ORDER BY price, id`, [owner]);
+      const furniture = await client.query(`SELECT f.*, (f.id = ANY($2::text[]) OR i.item_id IS NOT NULL) AS owned
+        FROM furniture f LEFT JOIN inventory i ON i.item_id = f.id AND i.user_id = $1 ORDER BY price, id`, [owner, defaultFurnitureIds]);
       const room = await client.query("SELECT category, item_id, x, y, visible, scale FROM room WHERE user_id = $1", [owner]);
       const rewards = await balance(client, owner);
       const readingGrowth = await growth(client, owner, rewards.earnedDays);
@@ -229,10 +237,10 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
       );
       if (!ownedBook) missing();
       const { rows: attachments } = await db.query(
-        "SELECT photo_id, drawing_id FROM reading_records WHERE book_id = $1 AND user_id = $2", [book, owner],
+        `SELECT drawing_id, ${recordPhotoIds} AS photo_ids FROM reading_records r WHERE book_id = $1 AND user_id = $2`, [book, owner],
       );
       await db.query("DELETE FROM books WHERE id = $1 AND user_id = $2", [book, owner]);
-      const images = [ownedBook.cover_id, ...attachments.flatMap(({ photo_id, drawing_id }) => [photo_id, drawing_id])].filter(Boolean);
+      const images = [ownedBook.cover_id, ...attachments.flatMap(({ photo_ids, drawing_id }) => [...photo_ids, drawing_id])].filter(Boolean);
       if (images.length) await db.query("DELETE FROM images WHERE user_id = $1 AND id = ANY($2::uuid[])", [owner, images]);
     });
     response.status(204).end();
@@ -243,6 +251,11 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const record = id(request.body?.id);
     const book = id(request.body?.book);
     const edit = request.body?.edit === true;
+    const photosInput: unknown = request.body?.photos;
+    if (photosInput !== undefined && (!Array.isArray(photosInput) || photosInput.length > maximumRecordPhotos ||
+      photosInput.some((photo) => typeof photo !== "string" || !photo))) {
+      invalid("한 기록에 사진을 최대 5장까지 첨부할 수 있어요.");
+    }
     const schedule = request.body?.readingSchedule;
     const started = schedule === undefined ? null : readingDate(schedule?.startedOn);
     const ended = schedule === undefined ? null : readingDate(schedule?.endedOn);
@@ -252,7 +265,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const moodInput = request.body?.mood === undefined ? undefined : string(request.body.mood ?? "", 10);
     if (moodInput !== undefined && !moods.includes(moodInput)) invalid("감정 스티커를 확인해 주세요.");
     const result = await transaction(pool, owner, async (db) => {
-      const { rows: [existing] } = await db.query("SELECT * FROM reading_records WHERE id = $1 AND user_id = $2 AND book_id = $3", [record, owner, book]);
+      const { rows: [existing] } = await db.query(`SELECT r.*, ${recordPhotoIds} AS photo_ids FROM reading_records r WHERE id = $1 AND user_id = $2 AND book_id = $3`, [record, owner, book]);
       if (edit && !existing) missing();
       if (!edit && existing) return { rewards: [], ...(await balance(db, owner)) };
       const savedReflection = schedule === undefined ? undefined : existing;
@@ -283,14 +296,28 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
       if (started && ended) {
         await db.query("UPDATE books SET reading_started_on = $2, reading_ended_on = $3 WHERE id = $1", [book, started, ended]);
         if (!edit && (lastPage ?? 0) === ownedBook.current_page && !note && !quote && !mood &&
-          request.body?.drawing == null && request.body?.photo == null) {
+          request.body?.drawing == null && request.body?.photo == null && !photosInput?.length) {
           return { rewards: [], ...(await balance(db, owner)) };
         }
       } else if (newlyCompleted) {
         await db.query("UPDATE books SET reading_ended_on = NULL WHERE id = $1 AND reading_ended_on IS NOT NULL", [book]);
       }
       const drawing = request.body?.drawing === undefined ? existing?.drawing_id ?? null : await attach(db, owner, request.body.drawing);
-      const photo = request.body?.photo === undefined ? existing?.photo_id ?? null : await attach(db, owner, request.body.photo);
+      const previousPhotos: string[] = existing?.photo_ids ?? [];
+      let photos = previousPhotos;
+      if (photosInput !== undefined) {
+        photos = [];
+        for (const input of photosInput) {
+          if (photos.includes(input)) invalid("같은 첨부 사진을 중복해서 저장할 수 없어요.");
+          const image = previousPhotos.includes(input) ? input : await attach(db, owner, input);
+          if (!image) invalid("첨부 사진을 확인해 주세요.");
+          photos.push(image);
+        }
+      } else if (request.body?.photo !== undefined) {
+        const image = await attach(db, owner, request.body.photo);
+        photos = image ? [image] : [];
+      }
+      const photo = photos[0] ?? null;
       const previousStage = existing ? (await growth(db, owner, (await balance(db, owner)).earnedDays)).stage : 0;
       const savedQuote = quote ?? existing?.quote ?? "";
       const hasContent = note || savedQuote || mood || drawing || photo;
@@ -305,11 +332,22 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
       if (existing) {
         await db.query("UPDATE reading_records SET last_page = $2, text = $3, mood = $4, drawing_id = $5, photo_id = $6, quote = $7, reflection_page = $8 WHERE id = $1",
           [record, lastPage, note, mood, drawing, photo, savedQuote, savedReflectionPage]);
-        const removed = [existing.drawing_id, existing.photo_id].filter((image) => image && image !== drawing && image !== photo);
-        await db.query("DELETE FROM images WHERE user_id = $1 AND id = ANY($2::uuid[])", [owner, removed]);
       } else {
         await db.query("INSERT INTO reading_records (id, user_id, book_id, last_page, text, mood, drawing_id, photo_id, quote, reflection_page) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
           [record, owner, book, lastPage, note, mood, drawing, photo, savedQuote, savedReflectionPage]);
+      }
+      if (photos !== previousPhotos) {
+        await db.query("DELETE FROM reading_record_photos WHERE record_id = $1", [record]);
+        const extraPhotos = photos.slice(1);
+        if (extraPhotos.length) {
+          await db.query(`INSERT INTO reading_record_photos (user_id, record_id, position, image_id)
+            SELECT $1, $2, position + 1, image_id FROM unnest($3::uuid[]) WITH ORDINALITY AS photo(image_id, position)`,
+            [owner, record, extraPhotos]);
+        }
+      }
+      if (existing) {
+        const removed = [existing.drawing_id, ...previousPhotos].filter((image) => image && image !== drawing && !photos.includes(image));
+        if (removed.length) await db.query("DELETE FROM images WHERE user_id = $1 AND id = ANY($2::uuid[])", [owner, removed]);
       }
       const { rows: [{ day, current, enabledAt }] } = await db.query(`SELECT ${readingDay}::text AS day,
         ${readingDay} = (clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date AS current,
@@ -362,7 +400,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const book = id(request.body?.book);
     await transaction(pool, owner, async (db) => {
       const { rows: [existing] } = await db.query(
-        "SELECT last_page, drawing_id, photo_id FROM reading_records WHERE id = $1 AND user_id = $2 AND book_id = $3",
+        `SELECT last_page, drawing_id, ${recordPhotoIds} AS photo_ids FROM reading_records r WHERE id = $1 AND user_id = $2 AND book_id = $3`,
         [record, owner, book],
       );
       if (!existing) missing();
@@ -372,7 +410,8 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
         await db.query(`UPDATE reading_records SET text = '', quote = '', mood = '', drawing_id = NULL, photo_id = NULL, reflection_page = NULL
           WHERE id = $1`, [record]);
       }
-      const attachments = [existing.drawing_id, existing.photo_id].filter(Boolean);
+      await db.query("DELETE FROM reading_record_photos WHERE record_id = $1", [record]);
+      const attachments = [existing.drawing_id, ...existing.photo_ids].filter(Boolean);
       if (attachments.length) {
         await db.query("DELETE FROM images WHERE user_id = $1 AND id = ANY($2::uuid[])", [owner, attachments]);
       }
@@ -472,7 +511,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
         const { rows: [entry] } = await db.query(`SELECT f.*, EXISTS (SELECT 1 FROM inventory WHERE user_id = $1 AND item_id = f.id) AS owned
           FROM furniture f WHERE id = $2`, [owner, item]);
         if (!entry) missing();
-        const owned = entry.owned || (entry.price === 0 && entry.attendance_required === 0);
+        const owned = entry.owned || defaultFurnitureIds.includes(item);
         if (action === "apply") {
           if (!owned) throw new ApiError(409, "ITEM_NOT_OWNED", "보유한 가구만 적용할 수 있어요.");
           if (categories.has(entry.category)) invalid("종류마다 하나의 가구 변경만 저장할 수 있어요.");
@@ -497,7 +536,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
             x = COALESCE($4, room.x), y = COALESCE($5, room.y), scale = COALESCE($7, room.scale)`,
           [owner, entry.category, item, position?.x ?? null, position?.y ?? null, visible ?? true, scale ?? null]);
         } else if (!owned) {
-          if (entry.shop_archived) throw new ApiError(409, "ITEM_ARCHIVED", "상점에서 판매가 종료된 가구예요.");
+          if (entry.shop_archived || item === "ornament-none") throw new ApiError(409, "ITEM_ARCHIVED", "상점에서 판매가 종료된 가구예요.");
           if (entry.attendance_required) throw new ApiError(409, "ATTENDANCE_REQUIRED", "출석 보상으로 받을 수 있는 가구예요.");
           const missingCoins = entry.price - (await balance(db, owner)).coins;
           if (missingCoins > 0) throw new ApiError(409, "INSUFFICIENT_COINS", `${missingCoins}코인이 더 필요해요.`);

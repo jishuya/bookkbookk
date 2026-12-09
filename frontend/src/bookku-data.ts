@@ -36,6 +36,7 @@ export type Reading = {
   mood: string;
   drawing_id: string | null;
   photo_id: string | null;
+  photo_ids?: string[];
 };
 
 export const categories = {
@@ -63,8 +64,12 @@ export const coinLabels = { attendance: "오늘 첫 독서", pages: "읽은 쪽�
 export type CoinReward = { kind: keyof typeof coinLabels; coins: number };
 export type RecordSaveResult = { rewards: CoinReward[]; coins: number };
 
+export function readingPhotoIds(record?: Reading) {
+  return record?.photo_ids ?? (record?.photo_id ? [record.photo_id] : []);
+}
+
 export function hasReflection(record: Reading) {
-  return Boolean(record.text || record.quote || record.drawing_id || record.photo_id);
+  return Boolean(record.text || record.quote || record.drawing_id || readingPhotoIds(record).length);
 }
 
 export const growthStages = [

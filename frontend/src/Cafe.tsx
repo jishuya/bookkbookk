@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router";
-import { BookCover, bookPercent, BookStats, FeaturedBookPicker, featuredSlots, storyRecommendationText, storyRibbonColor } from "./Books";
+import { BookCover, bookPercent, BookStats, FeaturedBookPicker, featuredSlots, storyRecommendationText } from "./Books";
 import { PastExhibitions } from "./CafeExhibitions";
 import { useAuth } from "./auth";
 import { categories, isBookCompleted, type BookkuData, type Category, type Furniture, type FurniturePosition, useBookku } from "./bookku-data";
@@ -207,12 +207,94 @@ function hashText(text: string) {
   return hash >>> 0;
 }
 
+function FinishedBookTitle({ book, anchor, onClose }: {
+  book: BookkuData["books"][number];
+  anchor: HTMLButtonElement;
+  onClose: () => void;
+}) {
+  const bubble = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLParagraphElement>(null);
+
+  useLayoutEffect(() => {
+    const panel = bubble.current!;
+    panel.showPopover();
+
+    const position = () => {
+      const spine = anchor.getBoundingClientRect();
+      const sign = anchor.closest(".bk-home-shelf")?.querySelector(".bk-home-shelf-sign")?.getBoundingClientRect();
+      const { offsetWidth: width, offsetHeight: height } = panel;
+      const center = spine.left + spine.width / 2;
+      const margin = 12;
+      const gap = 10;
+      const left = Math.max(margin, Math.min(center - width / 2, document.documentElement.clientWidth - width - margin));
+      const above = spine.top - height - gap;
+      const overlapsSign = sign && left < sign.right && left + width > sign.left
+        && above < sign.bottom + gap && spine.top > sign.top;
+      const below = above < margin || Boolean(overlapsSign);
+      panel.dataset.side = below ? "below" : "above";
+      panel.style.left = `${left}px`;
+      panel.style.top = `${below ? spine.bottom + gap : above}px`;
+      panel.style.setProperty("--bk-title-tail", `${Math.max(14, Math.min(center - left, width - 14))}px`);
+    };
+    const fitTitle = () => {
+      const text = title.current!;
+      text.style.removeProperty("width");
+
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const width = range.getBoundingClientRect().width;
+      const height = text.offsetHeight;
+      text.style.width = `${Math.ceil(width)}px`;
+      if (text.offsetHeight > height) text.style.removeProperty("width");
+      position();
+    };
+    const dismissOutside = (event: globalThis.PointerEvent) => {
+      if (event.target instanceof Node && !anchor.contains(event.target) && !panel.contains(event.target)) onClose();
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      anchor.focus();
+      onClose();
+    };
+
+    fitTitle();
+    const observer = new ResizeObserver(position);
+    observer.observe(panel);
+    observer.observe(anchor);
+    window.addEventListener("resize", fitTitle);
+    document.fonts.addEventListener("loadingdone", fitTitle);
+    window.addEventListener("scroll", position, true);
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fitTitle);
+      document.fonts.removeEventListener("loadingdone", fitTitle);
+      window.removeEventListener("scroll", position, true);
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("keydown", dismissOnEscape);
+      panel.hidePopover();
+    };
+  }, [anchor, book.title, onClose]);
+
+  return <div className="bk-home-spine-title" id="bk-finished-book-title" popover="manual" ref={bubble}>
+    <p ref={title}>{book.title}</p>
+    <Link to={`/books/${book.id}`} state={{ bookStoryFrom: "/" }} onClick={onClose} aria-label="책 상세 열기">
+      <img src={openBookIcon} alt="" />
+    </Link>
+  </div>;
+}
+
 function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHistory: () => void }) {
   const { data } = useBookku();
   const { state } = useAuth();
   const name = state.kind === "user" ? state.user.display_name : "나";
   const hidden = data.roomHidden ?? [];
   const [page, setPage] = useState(0);
+  const [recommendedBookId, setRecommendedBookId] = useState<string>();
+  const [selectedSpine, setSelectedSpine] = useState<{ id: string; anchor: HTMLButtonElement }>();
+  const closeSpine = useCallback(() => setSelectedSpine(undefined), []);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const completedBooks = data.books.filter(isBookCompleted);
   const booksById = new Map(completedBooks.map((book) => [book.id, book]));
@@ -250,7 +332,11 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
   const isDisplay = current === 0;
   const shelfNumber = current < 0 ? -2 * current : 2 * current - 1;
   const shelfVisible = !hidden.includes("shelf");
-  const turn = (direction: number) => setPage(Math.max(leftmostPage, Math.min(rightmostPage, current + direction)));
+  const turn = (direction: number) => {
+    setRecommendedBookId(undefined);
+    closeSpine();
+    setPage(Math.max(leftmostPage, Math.min(rightmostPage, current + direction)));
+  };
   const firstRow = (shelfNumber - 1) * spineRowsPerShelf;
   const spineRows = Array.from({ length: spineRowsPerShelf }, (_, index) => rows[firstRow + index] ?? []);
 
@@ -278,14 +364,30 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
         {[1, 2].map((row) => <div className="bk-home-shelf-row" data-rail={row} key={row} role="group" aria-label={`추천 책장 ${row}단`}>
           {featuredSlots.slice((row - 1) * 3, row * 3).map((slot) => {
             const book = data.books.find((entry) => entry.featured_slot === slot);
+            const recommendation = book ? storyRecommendationText(book) : "";
+            const expanded = Boolean(book && recommendedBookId === book.id);
+            const reasonId = `home-book-recommendation-${slot}`;
             return <div className="bk-home-slot" key={slot}>
               {book ? <>
                 <Link className="bk-home-add bk-book-rest bk-home-featured-book" to={`/books/${book.id}`}
                   state={{ bookStoryFrom: "/" }} aria-label={book.total_pages === null ? book.title : `${book.title}, ${bookPercent(book)}% 읽음`}>
                   <BookCover book={book} hideTitle />
-                  {storyRecommendationText(book) && <span className="bk-home-featured-ribbon"
-                    data-ribbon={storyRibbonColor(book)} aria-hidden="true" />}
                 </Link>
+                {recommendation && <div className="bk-home-recommendation" data-expanded={expanded}>
+                  <button className="bk-home-book-recommendation" type="button"
+                    aria-label={`${book.title} 추천사`} aria-expanded={expanded} aria-controls={reasonId}
+                    onClick={() => setRecommendedBookId(expanded ? undefined : book.id)}
+                    onKeyDown={(event) => {
+                      if (expanded && event.key === "Escape") setRecommendedBookId(undefined);
+                    }}>
+                    <span className="bk-home-scroll-grip">추천사</span>
+                  </button>
+                  <div className="bk-home-recommendation-roll" id={reasonId} inert={!expanded}>
+                    <div className="bk-home-recommendation-paper">
+                      <p className="bk-home-recommendation-text">{recommendation}</p>
+                    </div>
+                  </div>
+                </div>}
                 <button className="bk-home-book-edit" type="button" onClick={() => onPick(slot)} aria-label={`${book.title} 수정하기`}>
                   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M4 9a8 8 0 0 1 14-3l2 2m0-5v5h-5M20 15a8 8 0 0 1-14 3l-2-2m0 5v-5h5" />
@@ -303,14 +405,19 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
         role="group" aria-label={`완독 책장 ${rowIndex + 1}단`}>
         {row.map(({ book, width }) => {
           const colorIndex = hashText(book.id) % spineFilters.length;
-          return <Link className="bk-home-spine" key={book.id} to={`/books/${book.id}`} state={{ bookStoryFrom: "/" }} title={book.title}
-            style={{
-              width: `${width}%`,
-              "--spine-filter": spineFilters[colorIndex],
-            } as CSSProperties}>
-            <BookCover book={book} spine />
-            <span>{book.title}</span>
-          </Link>;
+          const selection = selectedSpine?.id === book.id ? selectedSpine : undefined;
+          return <Fragment key={book.id}>
+            <button className="bk-home-spine" type="button" aria-label={book.title} aria-expanded={Boolean(selection)}
+              aria-controls={selection ? "bk-finished-book-title" : undefined}
+              onClick={(event) => setSelectedSpine(selection ? undefined : { id: book.id, anchor: event.currentTarget })}
+              style={{
+                width: `${width}%`,
+                "--spine-filter": spineFilters[colorIndex],
+              } as CSSProperties}>
+              <BookCover book={book} spine />
+            </button>
+            {selection && <FinishedBookTitle book={book} anchor={selection.anchor} onClose={closeSpine} />}
+          </Fragment>;
         })}
       </div>)}
       <h2 className="bk-home-shelf-sign">

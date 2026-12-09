@@ -5,7 +5,7 @@ import { BookCover, bookPercent, BookStats, FeaturedBookPicker, featuredSlots, s
 import { PastExhibitions } from "./CafeExhibitions";
 import { useAuth } from "./auth";
 import { categories, isBookCompleted, type BookkuData, type Category, type Furniture, type FurniturePosition, useBookku } from "./bookku-data";
-import { LockedShopConcepts } from "./LockedShopConcepts";
+import { renderLockedShopConcepts } from "./LockedShopConcepts";
 import { useFeedback } from "./feedback";
 import { catalogImage, isStorybookFurniture, shopFurnitureImage } from "./furniture-images";
 import floor from "./assets/bookku/decorate/floor.webp";
@@ -44,6 +44,7 @@ function displayShelfImage(id: string) {
 }
 
 const shelfOrder = new Map(["shelf-basic", "shelf-purple"].map((id, index) => [id, index]));
+const shopPageSize = 8;
 const hiddenShopItems = new Set([
   "background-home", "light-antique-lantern",
   "light-basic", "light-star", "light-wall", "ornament-none",
@@ -172,7 +173,7 @@ export function CafeRoom({ draftRoom, hidden, interactive = true, showBooks = tr
       <FurnitureArt id={ornament} movable={owns(ornament)} className="bk-room-art bk-room-art-light bk-room-art-ornament-light" />}
     {!hiddenCategories.includes("shelf") && <div className={homeShelf === undefined ? "bk-room-shelf" : "bk-room-shelf bk-home-shelf"} data-furniture={shelfId} data-room-selectable
       style={shelfImage ? { "--shelf-image": `url("${shelfImage}")` } as CSSProperties : undefined}>
-      {!finishedShelf && shelfId === "shelf-basic" && <div className="bk-shelf-lights" aria-hidden="true">
+      {!finishedShelf && <div className="bk-shelf-lights" aria-hidden="true">
         {[1, 2].map((row) => <div className="bk-shelf-light-row" key={row}>
           {[1, 2, 3].map((light) => <span className="bk-shelf-light" key={light}><img src={basicLight} alt="" draggable={false} /></span>)}
         </div>)}
@@ -495,6 +496,8 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
   const location = useLocation();
   const initialItem = shop ? undefined : data.furniture.find((item) => item.owned && item.id === location.state?.previewItem);
   const [selectedCategory, setCategory] = useState<Category>(initialItem?.category ?? "shelf");
+  const [shopPage, setShopPage] = useState(1);
+  const shopGrid = useRef<HTMLDivElement>(null);
   const availableFurniture = data.furniture.filter((item) => shop
     ? (item.shop_archived === false || (item.shop_archived === undefined &&
       (item.category === "ornament" || Object.values(defaultFurniture).includes(item.id)))) &&
@@ -649,6 +652,7 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
 
   function openCategory(key: Category) {
     setCategory(key);
+    if (key !== category) setShopPage(1);
     if (!shop && surfaceCategories.includes(key) && !hidden.has(key)) {
       const id = placedFurniture(draftRoom, key);
       setSelected(data.furniture.find((item) => item.id === id && item.owned));
@@ -670,7 +674,6 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
       }
       if (!await askConfirm({
         title: "가구를 구매할까요?",
-        message: `${item.name} · ${item.price}코인 · 구매 후 ${remaining}코인`,
         confirmText: "구매하기",
         illustrationSrc: furniturePurchaseArt,
       })) return;
@@ -832,6 +835,20 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
       </article>;
   };
 
+  const products = [
+    ...entries.filter((item) => item !== starlightShelf).map(renderProduct),
+    ...renderLockedShopConcepts(category),
+  ];
+  const pageCount = Math.max(1, Math.ceil(products.length / shopPageSize));
+  const currentPage = Math.min(shopPage, pageCount);
+  const pageStart = (currentPage - 1) * shopPageSize;
+
+  function changeShopPage(page: number) {
+    if (page === currentPage) return;
+    setShopPage(page);
+    shopGrid.current?.scrollIntoView({ block: "start" });
+  }
+
   return <>
     <div className="bk-cafe-greeting bk-shop-greeting">
       <img className="bk-counter" src={counter} alt="" />
@@ -841,10 +858,17 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
       <span className="bk-coin"><img src={coinIcon} alt="보유 코인" /><strong>{data.coins.toLocaleString("ko-KR")}</strong></span>
     </div>
     {categoryTabs}
-    <div className="bk-shop-grid">
-      {entries.filter((item) => item !== starlightShelf).map(renderProduct)}
-      <LockedShopConcepts category={category} />
+    <div className="bk-shop-grid" ref={shopGrid}>
+      {products.slice(pageStart, pageStart + shopPageSize)}
     </div>
+    {pageCount > 1 && <nav className="bk-shop-pagination" aria-label="상점 페이지">
+      {Array.from({ length: pageCount }, (_, index) => {
+        const page = index + 1;
+        return <button key={page} type="button" className="bk-chip"
+          aria-current={currentPage === page ? "page" : undefined}
+          onClick={() => changeShopPage(page)}>{page}</button>;
+      })}
+    </nav>}
     {starlightShelf && renderProduct(starlightShelf)}
     <Link className="action-button bk-shop-decorate" to="/decorate">
       <img src={brush} alt="" />

@@ -87,8 +87,11 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
   const photoInput = useRef<HTMLInputElement>(null);
   const [showDrawing, setShowDrawing] = useState(false);
   const [questions, setQuestions] = useState(pickThoughtQuestions);
+  const [showMood, setShowMood] = useState(Boolean(record?.mood));
+  const [showNote, setShowNote] = useState(() =>
+    mode === "reflection" || Boolean(record?.text || record?.drawing_id || readingPhotoIds(record).length));
   const [showMoreQuestions, setShowMoreQuestions] = useState(false);
-  const usesReflectionPage = record?.reflection_page != null || (book.total_pages === null && mode !== "pages");
+  const usesReflectionPage = record?.reflection_page != null || (book.total_pages === null && (mode === "reflection" || record?.last_page === null));
   const [page, setPage] = useState((record?.reflection_page ?? record?.last_page)?.toString() ?? "");
   const [readingSchedule, setReadingSchedule] = useState<ReadingSchedule>();
   const [text, setText] = useState(record?.text ?? "");
@@ -101,6 +104,7 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
   const [reward, setReward] = useState<RecordSaveResult>();
   const [error, setError] = useState("");
   const drawingSource = drawing === undefined && record?.drawing_id ? imageUrl(record.drawing_id) : drawing;
+  const hasNote = Boolean(text.trim() || photos.length || drawingSource);
   const selectedMood = mood === "기뻐요" ? "신나요" : mood;
 
   function showPhotoLimit() {
@@ -174,96 +178,118 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
             onPageChange: setPage, onScheduleChange: setReadingSchedule }} />}
         {(usesReflectionPage || book.total_pages === null) && <BookTotalPages book={book} />}
       </section>
+      {!usesReflectionPage && <p>마지막으로 읽은 쪽만 입력해도 저장할 수 있어요.</p>}
     </div>
-    <section className="bk-card bk-review-note" aria-labelledby="review-note-title">
-      <div className="bk-review-note-heading">
-        <h2 id="review-note-title"><img className="bk-review-icon" src={noteIcon} alt="" /> 생각 노트</h2>
-        <button type="button" className="action-button action-text bk-review-prompts-toggle" aria-expanded={showMoreQuestions}
-          aria-controls="review-prompts" onClick={() => setShowMoreQuestions(!showMoreQuestions)}>
-          {showMoreQuestions ? "질문 접기" : "질문 보기"}
-          <span aria-hidden="true">{showMoreQuestions ? "▴" : "▾"}</span>
+    <div className="bk-review-options">
+      <div>
+        <button type="button" className="bk-review-option" aria-expanded={showMood} aria-controls="review-feelings"
+          onClick={() => setShowMood(!showMood)}>
+          <span aria-hidden="true">😊</span>
+          <span>{selectedMood ? `감정 · ${selectedMood}` : "감정 추가"}</span>
+          {selectedMood && <small>변경</small>}
+          <span aria-hidden="true">{showMood ? "▾" : "▸"}</span>
         </button>
-      </div>
-      <div id="review-prompts" className="bk-review-prompts-panel" hidden={!showMoreQuestions}>
-        <ul className="bk-review-prompts" aria-live="polite" aria-atomic="true">
-          {questions.map((question, index) => <li key={index}>
-            <span><span aria-hidden="true">{index === 0 ? "⭐" : "🌱"} </span>{question}</span>
-            <button type="button" aria-label={`${index + 1}번 질문 새로고침`}
-              onClick={() => setQuestions((current) => {
-                const [replacement] = pickThoughtQuestions(current, 1);
-                return current.map((item, position) => position === index ? replacement : item);
-              })}>
-              <span aria-hidden="true">↻</span>
-            </button>
-          </li>)}
-        </ul>
-      </div>
-      <div className="bk-review-actions">
-        <button type="button" className="action-button" disabled={uploading || saving} onClick={() => {
-          if (photos.length >= maximumRecordPhotos) showPhotoLimit();
-          else photoInput.current?.click();
-        }}>
-          <img className="bk-review-icon" src={cameraIcon} alt="" /> <span>{uploading ? "사진 준비 중…" : "사진 첨부"}</span>
-        </button>
-        <button type="button" className="action-button" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>
-          <img className="bk-review-icon" src={pencilIcon} alt="" /> <span>그림 그리기</span>
-        </button>
-      </div>
-      <div className="bk-review-entry">
-        {(photos.length > 0 || drawingSource) && <MediaCarousel trackClassName="bk-review-attachments"
-          revealSlide={revealedAttachment} slides={[
-          ...photos.map((photo, index) => {
-            const label = photos.length === 1 ? "사진" : `사진 ${index + 1}`;
-            return { label, content: <figure>
-              <img src={photo.startsWith("data:") ? photo : imageUrl(photo)} alt={`첨부 ${label}`} />
-              <button type="button" aria-label={`${label} 지우기`} disabled={uploading || saving}
-                onClick={() => {
-                  setPhotos((current) => current.filter((_, position) => position !== index));
-                  setRevealedAttachment({ index: Math.max(0, Math.min(index, photos.length - (drawingSource ? 1 : 2))) });
-                }}>×</button>
-            </figure> };
-          }),
-          ...(drawingSource ? [{ label: "그림", content: <figure>
-            <img src={drawingSource} alt="첨부 그림" />
-            <button type="button" aria-label="그림 편집" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>
-              <img className="bk-review-icon" src={pencilIcon} alt="" />
-            </button>
-          </figure> }] : []),
-        ]} />}
-        <div className="bk-review-paper">
-          <textarea autoFocus={mode === "reflection"} aria-label="책을 읽고 어떤 느낌이 들었나요?" value={text} onChange={(event) => setText(event.target.value)}
-            maxLength={6000} rows={4} placeholder="오늘의 이야기를 남겨 봐요. #책추천처럼 해시태그를 쓸 수 있어요." />
-          <span aria-hidden="true">🐻</span>
-        </div>
-      </div>
-      <input ref={photoInput} type="file" accept="image/*" multiple aria-label="독서 사진" hidden disabled={uploading || saving} onChange={async (event) => {
-        const files = Array.from(event.currentTarget.files ?? []);
-        event.currentTarget.value = "";
-        if (files.length === 0) return;
-        if (photos.length + files.length > maximumRecordPhotos) {
-          showPhotoLimit();
-          return;
-        }
-        setUploading(true);
-        setError("");
-        try {
-          const prepared: string[] = [];
-          for (const file of files) prepared.push(await preparePhoto(file));
-          setPhotos((current) => [...current, ...prepared]);
-          setRevealedAttachment({ index: photos.length });
-        } catch (cause) {
-          setError((cause as Error).message);
-        } finally {
-          setUploading(false);
-        }
-      }} />
-      <div className="bk-review-feelings" role="group" aria-label="감정 선택">
-        <div className="bk-moods">{readingMoods.map(([face, name]) =>
-          <button type="button" key={name} className="bk-chip" aria-pressed={selectedMood === name} onClick={() => setMood(selectedMood === name ? "" : name)}>
-            <img src={face} alt="" />{name}
+        <section id="review-feelings" className="bk-card bk-review-feelings" aria-label="감정" hidden={!showMood}>
+          <div className="bk-moods" role="group" aria-label="감정 선택">{readingMoods.map(([face, name]) =>
+            <button type="button" key={name} className="bk-chip" aria-pressed={selectedMood === name} disabled={saving}
+              onClick={() => setMood(selectedMood === name ? "" : name)}>
+              <img src={face} alt="" />{name}
           </button>)}</div>
+        </section>
       </div>
-    </section>
+      <div>
+        <button type="button" className="bk-review-option" aria-expanded={showNote} aria-controls="review-note"
+          onClick={() => setShowNote(!showNote)}>
+          <img className="bk-review-icon" src={noteIcon} alt="" />
+          <span>{hasNote ? "생각 노트 작성됨" : "생각 노트 추가"}</span>
+          {hasNote && <small>수정</small>}
+          <span aria-hidden="true">{showNote ? "▾" : "▸"}</span>
+        </button>
+        <section id="review-note" className="bk-card bk-review-note" aria-labelledby="review-note-title" hidden={!showNote}>
+            <div className="bk-review-note-heading">
+              <h2 id="review-note-title"><img className="bk-review-icon" src={noteIcon} alt="" /> 생각 노트</h2>
+              <button type="button" className="action-button action-text bk-review-prompts-toggle" aria-expanded={showMoreQuestions}
+                aria-controls="review-prompts" onClick={() => setShowMoreQuestions(!showMoreQuestions)}>
+                {showMoreQuestions ? "질문 접기" : "질문 보기"}
+                <span aria-hidden="true">{showMoreQuestions ? "▴" : "▾"}</span>
+          </button>
+        </div>
+            <div id="review-prompts" className="bk-review-prompts-panel" hidden={!showMoreQuestions}>
+              <ul className="bk-review-prompts" aria-live="polite" aria-atomic="true">
+                {questions.map((question, index) => <li key={index}>
+                  <span><span aria-hidden="true">{index === 0 ? "⭐" : "🌱"} </span>{question}</span>
+                  <button type="button" aria-label={`${index + 1}번 질문 새로고침`}
+                    onClick={() => setQuestions((current) => {
+                      const [replacement] = pickThoughtQuestions(current, 1);
+                      return current.map((item, position) => position === index ? replacement : item);
+                    })}>
+                    <span aria-hidden="true">↻</span>
+                  </button>
+                </li>)}
+              </ul>
+        </div>
+            <div className="bk-review-actions">
+              <button type="button" className="action-button" disabled={uploading || saving} onClick={() => {
+                if (photos.length >= maximumRecordPhotos) showPhotoLimit();
+                else photoInput.current?.click();
+              }}>
+                <img className="bk-review-icon" src={cameraIcon} alt="" /> <span>{uploading ? "사진 준비 중…" : "사진 첨부"}</span>
+          </button>
+              <button type="button" className="action-button" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>
+                <img className="bk-review-icon" src={pencilIcon} alt="" /> <span>그림 그리기</span>
+          </button>
+        </div>
+            <div className="bk-review-entry">
+              {(photos.length > 0 || drawingSource) && <MediaCarousel trackClassName="bk-review-attachments"
+                revealSlide={revealedAttachment} slides={[
+                ...photos.map((photo, index) => {
+                  const label = photos.length === 1 ? "사진" : `사진 ${index + 1}`;
+                  return { label, content: <figure>
+                    <img src={photo.startsWith("data:") ? photo : imageUrl(photo)} alt={`첨부 ${label}`} />
+                    <button type="button" aria-label={`${label} 지우기`} disabled={uploading || saving}
+                      onClick={() => {
+                        setPhotos((current) => current.filter((_, position) => position !== index));
+                        setRevealedAttachment({ index: Math.max(0, Math.min(index, photos.length - (drawingSource ? 1 : 2))) });
+                      }}>×</button>
+                  </figure> };
+                }),
+                ...(drawingSource ? [{ label: "그림", content: <figure>
+                  <img src={drawingSource} alt="첨부 그림" />
+                  <button type="button" aria-label="그림 편집" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>
+                    <img className="bk-review-icon" src={pencilIcon} alt="" />
+                  </button>
+                </figure> }] : []),
+              ]} />}
+              <div className="bk-review-paper">
+                <textarea autoFocus={mode === "reflection"} aria-label="책을 읽고 어떤 느낌이 들었나요?" value={text} onChange={(event) => setText(event.target.value)}
+                  maxLength={6000} rows={4} placeholder="오늘의 이야기를 남겨 봐요. #책추천처럼 해시태그를 쓸 수 있어요." />
+                <span aria-hidden="true">🐻</span>
+              </div>
+        </div>
+            <input ref={photoInput} type="file" accept="image/*" multiple aria-label="독서 사진" hidden disabled={uploading || saving} onChange={async (event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+              if (files.length === 0) return;
+              if (photos.length + files.length > maximumRecordPhotos) {
+                showPhotoLimit();
+                return;
+              }
+              setUploading(true);
+              setError("");
+              try {
+                const prepared: string[] = [];
+                for (const file of files) prepared.push(await preparePhoto(file));
+                setPhotos((current) => [...current, ...prepared]);
+                setRevealedAttachment({ index: photos.length });
+              } catch (cause) {
+                setError((cause as Error).message);
+              } finally {
+                setUploading(false);
+              }
+            }} />
+        </section>
+      </div>
+    </div>
     {showDrawing && <Overlay kind="sheet" title="그림 그리기" className="bk-drawing-sheet"
       onClose={() => setShowDrawing(false)}>
       <Drawing initial={drawingSource ?? undefined} onAttach={(result) => {
@@ -276,7 +302,7 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     {error && <p className="bk-card" role="alert">{error}</p>}
     <footer className="bk-review-save">
       <button type="submit" className="bk-button bk-review-save-button" disabled={saving || uploading}>
-        <img className="bk-review-icon" src={bookIcon} alt="" /> {saving ? "저장 중…" : "독서 일기 저장하기"}
+        <img className="bk-review-icon" src={bookIcon} alt="" /> {saving ? "저장 중…" : "독서 기록 저장하기"}
       </button>
     </footer>
     {reward && <CoinRewardDialog reward={reward} onClose={finishSave} />}

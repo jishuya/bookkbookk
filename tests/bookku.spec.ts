@@ -81,6 +81,7 @@ test("separates the home display from the finished-book shelves", async ({ page 
     }
   };
   await expect.poll(shelfArt).toMatch(/shelf-purple-room(?:-[^/]+)?\.webp/);
+  await expect(room.locator(".bk-shelf-lights img")).toHaveCount(6);
   await expectArrowsCentered("왼쪽 책장", "오른쪽 책장");
   const displayLabel = room.locator(".bk-home-shelf").getByRole("heading", { name: "Reader의 추천도서" });
   await expect(displayLabel).toBeVisible();
@@ -460,7 +461,7 @@ test("opens the book story over its source and links to the reading form", async
   await expect(page.getByRole("heading", { name: "독서 기록하기" })).toBeVisible();
 
   await page.getByLabel("책을 읽고 어떤 느낌이 들었나요?").fill("#구름빵 장면이 기억에 남아요.");
-  await page.getByRole("button", { name: "독서 일기 저장하기" }).click();
+  await page.getByRole("button", { name: "독서 기록 저장하기" }).click();
   const reward = page.getByRole("dialog", { name: "코인을 받았어요!" });
   await expect(reward.getByText("+3코인", { exact: true })).toBeVisible();
   await expect(reward.getByText("오늘 첫 감상")).toBeVisible();
@@ -503,7 +504,7 @@ test("opens the book story over its source and links to the reading form", async
   expect(schedule?.endedOn).toBe("2026-11-26");
   const updatedNote = "#구름빵 장면이 기억에 남아요.\n#마음의위로 #따뜻한이야기";
   await page.getByLabel("책을 읽고 어떤 느낌이 들었나요?").fill(updatedNote);
-  await page.getByRole("button", { name: "독서 일기 저장하기" }).click();
+  await page.getByRole("button", { name: "독서 기록 저장하기" }).click();
   await expect(story.getByRole("heading", { name: "독서감상" })).toBeVisible();
 
   await expect(story.getByRole("list", { name: "감상 태그" }).getByRole("listitem"))
@@ -715,7 +716,7 @@ test("lowers a completed book's page from the reading form", async ({ page }) =>
   await expect(pageInput).toHaveValue("39");
   await expect(status).toHaveText("읽는 중");
   await pageInput.fill("35");
-  await page.getByRole("button", { name: "독서 일기 저장하기" }).click();
+  await page.getByRole("button", { name: "독서 기록 저장하기" }).click();
   await expect(page.locator(".bk-story-reading-state")).toHaveText("읽는 중");
   expect(currentPage).toBe(35);
 });
@@ -814,7 +815,7 @@ test("opens a book picker modal and shows bottom navigation on the review page",
   await page.getByRole("button", { name: "질문 접기" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(nav).toBeInViewport({ ratio: 1 });
-  const save = page.getByRole("button", { name: "독서 일기 저장하기" });
+  const save = page.getByRole("button", { name: "독서 기록 저장하기" });
   await save.scrollIntoViewIfNeeded();
   await expect(save).toBeInViewport({ ratio: 1 });
   const mood = page.getByRole("group", { name: "감정 선택" }).getByRole("button", { name: "신나요" });
@@ -1160,12 +1161,18 @@ test("opens the cafe editor before the shop and saves an owned furniture preview
   await frogShelfOption.click();
   await expect(shelfImage).toHaveCSS("background-image", /shelf-frog-pond-room/);
   await expect(shelfImage).toHaveCSS("background-image", `url("${frogShelfThumbnail}")`);
+  await expect(shelfImage.locator(".bk-shelf-lights img")).toHaveCount(6);
   await page.getByRole("link", { name: "상점", exact: true }).click();
   await expect(page).toHaveURL(/\/decorate\/shop$/);
   const categories = page.getByRole("group", { name: "가구 종류" });
   await expect(page.locator(".bk-shop-grid article:not(.bk-product-locked)").getByRole("heading")).toHaveText(["기본 원목"]);
   const lockedShelves = page.locator(".bk-shop-grid .bk-product-locked");
-  await expect(lockedShelves).toHaveCount(12);
+  const pagination = page.getByRole("navigation", { name: "상점 페이지" });
+  const firstPage = pagination.getByRole("button", { name: "1", exact: true });
+  const secondPage = pagination.getByRole("button", { name: "2", exact: true });
+  await expect(pagination.getByRole("button")).toHaveText(["1", "2"]);
+  await expect(firstPage).toHaveAttribute("aria-current", "page");
+  await expect(lockedShelves).toHaveCount(7);
   const aladdinShelf = lockedShelves.filter({ has: page.getByRole("heading", { name: "알라딘 책장", exact: true }) });
   const lockedButton = aladdinShelf.getByRole("button", { name: "잠김", exact: true });
   await expect(lockedButton).toHaveClass("bk-chip");
@@ -1177,8 +1184,18 @@ test("opens the cafe editor before the shop and saves an owned furniture preview
   await expect(aladdinShelf.getByRole("button", { name: "구매하기" })).toHaveCount(0);
   await expect(page.locator(".bk-product-reward")).toHaveCount(0);
   await expect(categories.getByRole("button", { name: "버튼", exact: true })).toHaveCount(0);
+  await secondPage.click();
+  await expect(secondPage).toHaveAttribute("aria-current", "page");
+  await expect(lockedShelves).toHaveCount(5);
+  await firstPage.click();
+  await expect(aladdinShelf).toBeVisible();
+  await secondPage.click();
   await categories.getByRole("button", { name: "소품", exact: true }).click();
+  await expect(pagination).toHaveCount(0);
   await expect(page.locator(".bk-shop-grid article").getByRole("heading")).toHaveText(["고양이 소품"]);
+  await categories.getByRole("button", { name: "책장", exact: true }).click();
+  await expect(firstPage).toHaveAttribute("aria-current", "page");
+  await categories.getByRole("button", { name: "소품", exact: true }).click();
   const decorateLink = page.getByRole("link", { name: "내 북카페 꾸미기", exact: true });
   const decorateBrush = decorateLink.locator("img");
   await expect(decorateBrush).toHaveCSS("animation-name", "none");
@@ -1199,6 +1216,7 @@ test("opens the cafe editor before the shop and saves an owned furniture preview
   expect(room.shelf).toBe("shelf-frog-pond");
   await page.reload();
   await expect(shelfImage).toHaveCSS("background-image", /shelf-frog-pond-room/);
+  await expect(shelfImage.locator(".bk-shelf-lights img")).toHaveCount(6);
 
   await page.getByRole("link", { name: "상점", exact: true }).click();
   await page.getByRole("button", { name: "어닝", exact: true }).click();
@@ -1645,7 +1663,7 @@ test("first book and illustrated reading journal on a mobile viewport", async ({
   await entry.getByRole("button", { name: "그림 보기" }).click();
   await expect(entry.getByAltText("첨부 그림")).toBeInViewport();
   await page.getByRole("button", { name: "무서워요" }).click();
-  await page.getByRole("button", { name: "독서 일기 저장하기" }).click();
+  await page.getByRole("button", { name: "독서 기록 저장하기" }).click();
   const reward = page.getByRole("dialog", { name: "코인을 받았어요!" });
   await expect(reward.getByText("+11코인", { exact: true })).toBeVisible();
   await expect(reward.getByText("오늘 첫 독서", { exact: true })).toBeVisible();
@@ -1682,7 +1700,7 @@ test("first book and illustrated reading journal on a mobile viewport", async ({
   await page.getByRole("button", { name: "기록 메뉴" }).click();
   await page.getByRole("link", { name: "수정하기", exact: true }).click();
   await page.getByLabel("페이지 마지막으로 읽은 쪽").fill("18");
-  await page.getByRole("button", { name: "독서 일기 저장하기" }).click();
+  await page.getByRole("button", { name: "독서 기록 저장하기" }).click();
   await expect(page.getByText("(18쪽)", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /독서 기록 · 18쪽/ })).toBeVisible();
   await page.getByRole("button", { name: "이전 달" }).click();

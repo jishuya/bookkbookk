@@ -264,7 +264,7 @@ test("adds a reflection on an earlier page without moving reading progress backw
     await story.getByRole("link", { name: /감상 추가하기/ }).click();
     await page.getByLabel("감상을 남길 쪽").fill(String(number));
     await page.getByRole("textbox", { name: "책을 읽고 어떤 느낌이 들었나요?" }).fill(note);
-    await page.getByRole("button", { name: "독서 일기 저장하기" }).click();
+    await page.getByRole("button", { name: "독서 기록 저장하기" }).click();
     await expect(story.getByText(`${number}쪽 · 감상`)).toBeVisible();
     await expect(story.getByText("20쪽 읽음", { exact: true })).toBeVisible();
   }
@@ -292,4 +292,38 @@ test("adds a reflection on an earlier page without moving reading progress backw
   await expect(page.locator(".bk-story-total-pages-inline").getByRole("button", { name: "저장" })).toHaveCount(0);
   await expect(page.getByRole("slider", { name: "독서 진행률" })).toHaveAttribute("aria-valuetext", "20 / 240쪽");
   await expect(page.getByRole("textbox", { name: "책을 읽고 어떤 느낌이 들었나요?" })).toBeVisible();
+});
+
+test("records pages with optional mood and note for a book without a total", async ({ page }) => {
+  const book = { id: "my-book", title: "아몬드", total_pages: null, current_page: 0 };
+  await page.route("**/api/features", (route) => route.fulfill({ json: { auth: true } }));
+  await page.route("**/api/auth/me", (route) => route.fulfill({
+    json: { user: { id: "reader", email: "reader@example.com", display_name: "Reader", role: "user" } },
+  }));
+  await page.route("**/api/bookku", (route) => route.fulfill({
+    json: { books: [book], records: [], furniture: [], room: {}, coins: 0 },
+  }));
+  await page.route("**/api/bookku/records", (route) => {
+    book.current_page = route.request().postDataJSON().lastPage;
+    return route.fulfill({ json: { rewards: [] } });
+  });
+
+  for (const entry of [
+    { lastPage: 10, mood: "", text: "" },
+    { lastPage: 40, mood: "신나요", text: "" },
+    { lastPage: 60, mood: "", text: "주인공의 용기가 기억에 남아요." },
+  ]) {
+    await page.goto("/record/my-book");
+    await page.getByRole("textbox", { name: /마지막으로 읽은 쪽/ }).fill(String(entry.lastPage));
+    if (entry.mood) await page.getByRole("group", { name: "감정 선택" }).getByRole("button", { name: entry.mood }).click();
+    if (entry.text) await page.getByRole("textbox", { name: "책을 읽고 어떤 느낌이 들었나요?" }).fill(entry.text);
+
+    const saved = page.waitForResponse("**/api/bookku/records");
+    await page.getByRole("button", { name: "독서 기록 저장하기" }).click();
+    const response = await saved;
+    expect(response.ok()).toBe(true);
+    expect(response.request().postDataJSON()).toMatchObject(entry);
+    expect(response.request().postDataJSON()).not.toHaveProperty("reflectionPage");
+    await expect(page).toHaveURL(/\/books\/my-book$/);
+  }
 });

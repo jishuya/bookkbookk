@@ -23,10 +23,10 @@ const previews = import.meta.glob<string>("./assets/bookku/decorate/locked-conce
   eager: true, query: "?url", import: "default",
 });
 
-export function renderLockedShopConcepts(category: Category) {
+export function renderLockedShopConcepts(category: Category, availableCollections: ReadonlySet<string>) {
   return concepts.flatMap(({ id, name, characterName }) => {
     const preview = previews[`./assets/bookku/decorate/locked-concepts/${id}/${category}.webp`];
-    if (!preview) return [];
+    if (!preview || availableCollections.has(id)) return [];
     return <article key={id} className="bk-card bk-product bk-product-locked">
       <h2 className="bk-product-title">
         {category === "shelf" && <span className="bk-product-leaf"><img src={titleLeaf} alt="" /></span>}

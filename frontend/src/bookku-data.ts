@@ -9,6 +9,9 @@ export type Book = {
   publisher?: string;
   total_pages: number | null;
   current_page: number;
+  legacy_page?: number;
+  range_pages?: number;
+  range_completed_on?: string | null;
   cover_url?: string | null;
   isbn?: string | null;
   favorite?: boolean;
@@ -29,6 +32,7 @@ export type Reading = {
   book_id: string;
   day: string;
   last_page: number | null;
+  page_ranges?: [number, number][];
   reflection_page?: number | null;
   pages_read: number;
   text: string;
@@ -57,12 +61,14 @@ export type Furniture = {
   price: number;
   attendance_required: number;
   shop_archived?: boolean;
+  collection?: string | null;
+  collection_position?: number | null;
   owned: boolean;
 };
 
 export const coinLabels = { attendance: "오늘 첫 독서", pages: "읽은 쪽수", reflection: "오늘 첫 감상", completion: "첫 완독" };
 export type CoinReward = { kind: keyof typeof coinLabels; coins: number };
-export type RecordSaveResult = { rewards: CoinReward[]; coins: number };
+export type RecordSaveResult = { rewards: CoinReward[]; coins: number; furnitureReward?: Pick<Furniture, "id" | "name"> };
 
 export function readingPhotoIds(record?: Reading) {
   return record?.photo_ids ?? (record?.photo_id ? [record.photo_id] : []);
@@ -92,6 +98,7 @@ export type BookkuData = {
   earnedDays: number;
   attendanceDays?: string[];
   growth?: { stage: number; reflectionDays: number };
+  collection?: { nextPosition: number; steps: number; awardedToday: boolean };
   coinHistory?: (CoinReward & { day: string })[];
 };
 

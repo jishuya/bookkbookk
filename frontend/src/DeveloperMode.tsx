@@ -26,9 +26,9 @@ export function DeveloperMode() {
   if (!granted) return <p className="bk-card" role="status">{check}</p>;
   const data: BookkuData = { books: [], records: [], room: {}, furniture: [], coins: 0, earnedDays: 0 };
   const previews = {
-    "오늘 첫 출석": [{ kind: "attendance", coins: 7 }],
-    "글귀만 저장": [{ kind: "reflection", coins: 3 }],
-    "첫 완독": [{ kind: "attendance", coins: 7 }, { kind: "pages", coins: 4 }, { kind: "completion", coins: 7 }],
+    "오늘 첫 출석": [{ kind: "attendance", coins: 5 }, { kind: "pages", coins: 8 }],
+    "글귀만 저장": [{ kind: "reflection", coins: 5 }],
+    "첫 완독": [{ kind: "attendance", coins: 5 }, { kind: "pages", coins: 50 }, { kind: "completion", coins: 5 }],
   } satisfies Record<string, CoinReward[]>;
   const rewards = scenario in previews ? previews[scenario as keyof typeof previews] : [];
   data.coins = rewards.reduce((sum, reward) => sum + reward.coins, 0);

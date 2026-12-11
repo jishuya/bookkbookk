@@ -7,6 +7,7 @@ import { DeveloperMode } from "./DeveloperMode";
 import { BookkuLayout, ReadingData } from "./BookkuLayout";
 import { Bookshelf, BookDetail, NewBook, RecordEntry } from "./Books";
 import { Cafe, Decorate } from "./Cafe";
+import { ConceptCollection } from "./ConceptCollection";
 import { Journal } from "./Journal";
 import { RecordPage } from "./RecordPage";
 import { MyPage } from "./MyPage";
@@ -46,6 +47,7 @@ export function AppRoutes() {
         <Route path="/record" element={<RecordEntry background={<Cafe />} />} />
         <Route path="/record/:bookId" element={<RecordPage />} />
         <Route path="/decorate" element={<Decorate key="editor" />} />
+        <Route path="/decorate/collection" element={<ConceptCollection />} />
         <Route path="/decorate/shop" element={<Decorate key="shop" shop />} />
         <Route path="/journal" element={<Journal />} />
       </Route>

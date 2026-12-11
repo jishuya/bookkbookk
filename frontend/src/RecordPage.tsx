@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { type Book, type Reading, type RecordSaveResult, coinLabels, imageUrl, maximumBookPages, preparePhoto, readingPhotoIds, useBookku } from "./bookku-data";
-import { bookReadingDates, BookCover, BookTotalPages, MissingBook, StoryPageEntry, type ReadingSchedule } from "./Books";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { type Book, type Reading, type RecordSaveResult, coinLabels, imageUrl, isBookCompleted, localDay, maximumBookPages, preparePhoto, readingPhotoIds, useBookku } from "./bookku-data";
+import { BookCover, BookTotalPages, MissingBook, StoryCalendar } from "./Books";
 import { Drawing } from "./Drawing";
 import { useFeedback } from "./feedback";
 import { Overlay } from "./Overlay";
@@ -9,6 +9,7 @@ import { Button } from "./ui";
 import coinIcon from "./assets/bookku/reading/icons/home-icon-coin.webp";
 import { MediaCarousel } from "./MediaCarousel";
 import { readingMoods } from "./reading-moods";
+import calendarIcon from "./assets/bookku/reading/icons/home-icon-attendance.webp";
 import bookIcon from "./assets/bookku/reading/icons/book2.png";
 import cameraIcon from "./assets/bookku/reading/icons/camera.png";
 import pencilIcon from "./assets/bookku/reading/icons/pencil.png";
@@ -69,15 +70,12 @@ export function RecordPage() {
   const hasPage = (item: Reading) => item.book_id === book.id && item.last_page !== null;
   const previous = record ? data.records.slice(recordIndex + 1).find(hasPage)?.last_page ?? 0 : book.current_page;
   const following = record ? data.records.slice(0, recordIndex).reverse().find(hasPage)?.last_page : null;
-  const priorPage = !record && book.current_page === book.total_pages
-    ? data.records.find((item) => hasPage(item) && item.last_page !== book.total_pages)?.last_page ?? 0
-    : previous;
-  return <Editor key={record?.id ?? book.id} book={book} record={record} previous={previous} minimumPage={priorPage}
+  return <Editor key={record?.id ?? book.id} book={book} record={record} minimumPage={previous}
     lastAllowedPage={following ?? book.total_pages ?? maximumBookPages} mode={query.get("mode")} />;
 }
 
-function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: {
-  book: Book; record?: Reading; previous: number; minimumPage: number; lastAllowedPage: number; mode: string | null;
+function Editor({ book, record, minimumPage, lastAllowedPage, mode }: {
+  book: Book; record?: Reading; minimumPage: number; lastAllowedPage: number; mode: string | null;
 }) {
   const { data, save } = useBookku();
   const { toast, showAlert } = useFeedback();
@@ -87,13 +85,21 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
   const photoInput = useRef<HTMLInputElement>(null);
   const [showDrawing, setShowDrawing] = useState(false);
   const [questions, setQuestions] = useState(pickThoughtQuestions);
-  const [showMood, setShowMood] = useState(Boolean(record?.mood));
   const [showNote, setShowNote] = useState(() =>
-    mode === "reflection" || Boolean(record?.text || record?.drawing_id || readingPhotoIds(record).length));
+    mode === "reflection" || Boolean(record?.text || record?.mood || record?.drawing_id || readingPhotoIds(record).length));
   const [showMoreQuestions, setShowMoreQuestions] = useState(false);
-  const usesReflectionPage = record?.reflection_page != null || (book.total_pages === null && (mode === "reflection" || record?.last_page === null));
+  const usesLegacyPage = record?.last_page != null;
+  const usesReflectionPage = !record?.page_ranges?.length &&
+    (record?.reflection_page != null || (!usesLegacyPage && book.total_pages === null && mode === "reflection"));
+  const usesRanges = !usesLegacyPage && !usesReflectionPage;
+  const today = localDay();
+  const [showReadCalendar, setShowReadCalendar] = useState(false);
+  const [readOn, setReadOn] = useState(record?.day ?? today);
+  const [ranges, setRanges] = useState<{ key: number; first?: string; last: string }[]>(() => record?.page_ranges?.length
+    ? record.page_ranges.map(([first, last], key) => ({ key, first: String(first), last: String(last) }))
+    : [{ key: 0, first: undefined, last: "" }]);
+  const nextRangeKey = useRef(ranges.length);
   const [page, setPage] = useState((record?.reflection_page ?? record?.last_page)?.toString() ?? "");
-  const [readingSchedule, setReadingSchedule] = useState<ReadingSchedule>();
   const [text, setText] = useState(record?.text ?? "");
   const [mood, setMood] = useState(record?.mood ?? "");
   const [photos, setPhotos] = useState(() => readingPhotoIds(record));
@@ -104,7 +110,6 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
   const [reward, setReward] = useState<RecordSaveResult>();
   const [error, setError] = useState("");
   const drawingSource = drawing === undefined && record?.drawing_id ? imageUrl(record.drawing_id) : drawing;
-  const hasNote = Boolean(text.trim() || photos.length || drawingSource);
   const selectedMood = mood === "기뻐요" ? "신나요" : mood;
 
   function showPhotoLimit() {
@@ -119,8 +124,18 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
       setError(`${firstAllowedPage}~${pageLimit}쪽 사이의 숫자를 입력해 주세요.`);
       return;
     }
-    if (readingSchedule && readingSchedule.startedOn > readingSchedule.endedOn) {
-      setError("시작일은 종료일보다 늦을 수 없어요.");
+    const pageRanges = ranges.filter(({ first, last }) => first || last)
+      .map(({ first, last }) => {
+        const start = parsePage(first ?? suggestedStart);
+        return [start, Math.max(start, parsePage(last))] as const;
+      });
+    if (usesRanges && (!readOn || readOn > today)) {
+      setError("읽은 날을 확인해 주세요.");
+      return;
+    }
+    if (usesRanges && pageRanges.some(([first, last]) => !Number.isInteger(first) || !Number.isInteger(last) ||
+      first < 1 || last < first || last > maximumPage)) {
+      setError(`시작 쪽과 끝 쪽을 1~${maximumPage.toLocaleString("ko-KR")}쪽 사이로 입력해 주세요.`);
       return;
     }
     if (photos.reduce((size, photo) => size + photo.length, drawing?.length ?? 0) > 5.9 * 1024 * 1024) {
@@ -130,8 +145,9 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
     setSaving(true);
     setError("");
     try {
-      const result = await save<RecordSaveResult>("records", { id, book: book.id, edit: !!record, ...(usesReflectionPage ? { reflectionPage: lastPage } : { lastPage }), readingSchedule, text, mood, photos, drawing });
-      if (result?.rewards?.length) {
+      const reading = usesRanges ? { readOn, pageRanges } : usesReflectionPage ? { reflectionPage: lastPage } : { lastPage };
+      const result = await save<RecordSaveResult>("records", { id, book: book.id, edit: !!record, ...reading, text, mood, photos, drawing });
+      if (result?.rewards?.length || result?.furnitureReward) {
         setReward(result);
         return;
       }
@@ -146,22 +162,58 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
 
   function finishSave() {
     if (state?.fromBookStory && window.history.state?.idx > 0) navigate(-1);
-    else navigate(record ? "/journal?day=" + record.day : "/books/" + book.id, { replace: true });
+    else navigate(record ? "/journal?day=" + (usesRanges ? readOn : record.day) : "/books/" + book.id, { replace: true });
   }
 
+  const maximumPage = book.total_pages ?? maximumBookPages;
   const firstAllowedPage = usesReflectionPage ? 1 : Math.max(1, minimumPage);
-  const pageLimit = usesReflectionPage ? book.total_pages ?? maximumBookPages : lastAllowedPage;
-  const enteredPage = /^[0-9]+$/u.test(page) ? Number(page) : NaN;
-  const previewPage = usesReflectionPage ? book.current_page : Math.min(lastAllowedPage, page
-    ? Math.max(firstAllowedPage, Number.isSafeInteger(enteredPage) ? enteredPage : previous)
-    : previous);
+  const pageLimit = usesReflectionPage ? maximumPage : lastAllowedPage;
+  const legacyPage = book.legacy_page ?? book.current_page;
+  const summaryPage = (book.range_pages || legacyPage).toLocaleString("ko-KR");
+  const bookRecords = data.records.filter(({ book_id }) => book_id === book.id);
+  function getSuggestedStart(day: string) {
+    if (record) return "";
+    let previousDay = "";
+    let previousEnd = 0;
+    for (const entry of bookRecords) {
+      if (entry.day >= day || entry.day < previousDay) continue;
+      const end = Math.max(entry.last_page ?? 0, ...(entry.page_ranges ?? []).map(([, last]) => last));
+      if (!end) continue;
+      previousEnd = entry.day === previousDay ? Math.max(previousEnd, end) : end;
+      previousDay = entry.day;
+    }
+    return previousEnd > 0 ? String(previousEnd) : "";
+  }
+  const suggestedStart = getSuggestedStart(readOn);
+  const savedRanges = bookRecords
+    .flatMap(({ page_ranges }) => page_ranges ?? [])
+    .sort(([first], [nextFirst]) => first - nextFirst);
+  const highlightedRanges: [number, number][] = [];
+  for (const [first, last] of savedRanges) {
+    const previous = highlightedRanges.at(-1);
+    if (previous && first <= previous[1] + 1) previous[1] = Math.max(previous[1], last);
+    else highlightedRanges.push([first, last]);
+  }
+
+  function parsePage(value: string) {
+    return /^[0-9]+$/u.test(value) ? Number(value) : NaN;
+  }
+
+  function updateRange(key: number, field: "first" | "last", value: string) {
+    setRanges((current) => current.map((span) => {
+      if (span.key !== key) return span;
+      if (field === "last") return { ...span, last: value };
+      const first = parsePage(value);
+      const last = parsePage(span.last);
+      return { ...span, first: value, last: first >= 1 && first <= maximumPage &&
+        (!span.last || last < first) ? value : span.last };
+    }));
+  }
+
   const bookSummary = <div className="bk-review-book-summary">
-    <BookCover book={book} hideTitle page={previewPage} />
+    <BookCover book={book} hideTitle />
     <div className="bk-review-book-details">
-      <div className="bk-review-book-title">
-        <strong>{book.title}</strong>
-        <span>{book.manually_completed_on || (record ? book.current_page : previewPage) === book.total_pages ? "완독" : "읽는 중"}</span>
-      </div>
+      <strong className="bk-review-book-title">{book.title}</strong>
       {book.author && <p>{book.author} 저</p>}
     </div>
   </div>;
@@ -169,76 +221,104 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
   return <form className="bk-form bk-review" onSubmit={submit}>
     <div className="bk-card bk-selected-book bk-review-book">
       {bookSummary}
-      <section className="bk-story-progress">
-        {usesReflectionPage ? <label>감상을 남길 쪽 <small>(선택)</small>
-          <input type="text" inputMode="numeric" value={page} onChange={(event) => setPage(event.target.value)} disabled={saving} />
-        </label> : <StoryPageEntry book={book} {...bookReadingDates(book, data.records)}
-          minimumPage={firstAllowedPage} maximumPage={lastAllowedPage}
-          draft={{ page, previewPage, fallbackPage: previous, disabled: saving, autoFocus: mode === "pages",
-            onPageChange: setPage, onScheduleChange: setReadingSchedule }} />}
-        {(usesReflectionPage || book.total_pages === null) && <BookTotalPages book={book} />}
-      </section>
-      {!usesReflectionPage && <p>마지막으로 읽은 쪽만 입력해도 저장할 수 있어요.</p>}
-    </div>
-    <div className="bk-review-options">
-      <div>
-        <button type="button" className="bk-review-option" aria-expanded={showMood} aria-controls="review-feelings"
-          onClick={() => setShowMood(!showMood)}>
-          <span aria-hidden="true">😊</span>
-          <span>{selectedMood ? `감정 · ${selectedMood}` : "감정 추가"}</span>
-          {selectedMood && <small>변경</small>}
-          <span aria-hidden="true">{showMood ? "▾" : "▸"}</span>
-        </button>
-        <section id="review-feelings" className="bk-card bk-review-feelings" aria-label="감정" hidden={!showMood}>
-          <div className="bk-moods" role="group" aria-label="감정 선택">{readingMoods.map(([face, name]) =>
-            <button type="button" key={name} className="bk-chip" aria-pressed={selectedMood === name} disabled={saving}
-              onClick={() => setMood(selectedMood === name ? "" : name)}>
-              <img src={face} alt="" />{name}
-          </button>)}</div>
-        </section>
+      <div className="bk-review-progress">
+        <div className="bk-review-page-value">
+          <span>{book.range_pages ? "읽은 범위" : "이전 기록"}</span>
+          {summaryPage}{book.total_pages === null ? "쪽" : <> / <BookTotalPages book={book} inline disabled={saving} /></>}
+          {isBookCompleted(book) && <span className="bk-review-completed">완독</span>}
+        </div>
+        {book.total_pages !== null && <div className="bk-review-progress-track" role="img"
+          aria-label={highlightedRanges.length
+            ? `읽은 구간 ${highlightedRanges.map(([first, last]) => first === last ? `${first}쪽` : `${first}~${last}쪽`).join(", ")}`
+            : "저장된 읽은 구간 없음"}>
+          {highlightedRanges.map(([first, last]) => <span key={first} aria-hidden="true" style={{
+            insetInlineStart: `${(first - 1) / maximumPage * 100}%`,
+            inlineSize: `${(last - first + 1) / maximumPage * 100}%`,
+          }} />)}
+        </div>}
+        {book.total_pages === null && <BookTotalPages book={book} disabled={saving} />}
       </div>
-      <div>
-        <button type="button" className="bk-review-option" aria-expanded={showNote} aria-controls="review-note"
-          onClick={() => setShowNote(!showNote)}>
-          <img className="bk-review-icon" src={noteIcon} alt="" />
-          <span>{hasNote ? "생각 노트 작성됨" : "생각 노트 추가"}</span>
-          {hasNote && <small>수정</small>}
-          <span aria-hidden="true">{showNote ? "▾" : "▸"}</span>
-        </button>
-        <section id="review-note" className="bk-card bk-review-note" aria-labelledby="review-note-title" hidden={!showNote}>
-            <div className="bk-review-note-heading">
-              <h2 id="review-note-title"><img className="bk-review-icon" src={noteIcon} alt="" /> 생각 노트</h2>
-              <button type="button" className="action-button action-text bk-review-prompts-toggle" aria-expanded={showMoreQuestions}
-                aria-controls="review-prompts" onClick={() => setShowMoreQuestions(!showMoreQuestions)}>
-                {showMoreQuestions ? "질문 접기" : "질문 보기"}
-                <span aria-hidden="true">{showMoreQuestions ? "▴" : "▾"}</span>
+    </div>
+    <section className="bk-card bk-review-pages" aria-label="읽은 날과 쪽수">
+      {usesRanges ? <>
+        <div className="bk-review-page-row">
+          <span>읽은 날</span>
+          <button type="button" className="bk-story-date-trigger" aria-label={`읽은 날 ${readOn}`}
+            aria-haspopup="dialog" disabled={saving} onClick={() => setShowReadCalendar(true)}>
+            <time dateTime={readOn}>{readOn.replaceAll("-", ".")}</time><img src={calendarIcon} alt="" />
           </button>
         </div>
-            <div id="review-prompts" className="bk-review-prompts-panel" hidden={!showMoreQuestions}>
-              <ul className="bk-review-prompts" aria-live="polite" aria-atomic="true">
-                {questions.map((question, index) => <li key={index}>
-                  <span><span aria-hidden="true">{index === 0 ? "⭐" : "🌱"} </span>{question}</span>
-                  <button type="button" aria-label={`${index + 1}번 질문 새로고침`}
-                    onClick={() => setQuestions((current) => {
-                      const [replacement] = pickThoughtQuestions(current, 1);
-                      return current.map((item, position) => position === index ? replacement : item);
-                    })}>
-                    <span aria-hidden="true">↻</span>
-                  </button>
-                </li>)}
-              </ul>
+        {showReadCalendar && <StoryCalendar label="읽은 날" value={readOn} max={today}
+          onClose={() => setShowReadCalendar(false)} onSelect={(day) => {
+            const start = getSuggestedStart(day);
+            setRanges((current) => current.map((span) => span.first === undefined && parsePage(span.last) < parsePage(start)
+              ? { ...span, last: start } : span));
+            setReadOn(day);
+            setShowReadCalendar(false);
+          }} />}
+        <div className="bk-review-page-row">
+          <span id="bk-review-range-label">읽은 쪽</span>
+          <fieldset aria-labelledby="bk-review-range-label" disabled={saving}>
+            {ranges.map(({ key, first, last }, index) => {
+              const start = first ?? suggestedStart;
+              const from = parsePage(start);
+              function pageControl(field: "first" | "last", value: string, label: string, initial: number) {
+                const current = parsePage(value);
+                const minimum = field === "last" && from >= 1 && from <= maximumPage ? from : 1;
+                const step = (change: number) => updateRange(key, field,
+                  String(Math.max(minimum, Math.min(maximumPage, Number.isNaN(current) ? initial : current + change))));
+                const name = `${index + 1}번 ${label} 쪽`;
+                return <div className="bk-review-page-stepper">
+                  <button type="button" aria-label={`${index + 1}번 범위 ${label} 쪽 줄이기`} disabled={!(current > minimum)} onClick={() => step(-1)}>−</button>
+                  <input type="text" inputMode="numeric" maxLength={6} aria-label={name} value={value} placeholder={label}
+                    onChange={(event) => updateRange(key, field, event.target.value)}
+                    onBlur={() => {
+                      if (field === "last" && current < minimum) updateRange(key, field, String(minimum));
+                    }} />
+                  <button type="button" aria-label={`${index + 1}번 범위 ${label} 쪽 늘리기`} disabled={current >= maximumPage} onClick={() => step(1)}>+</button>
+                </div>;
+              }
+              return <div className="bk-review-range" key={key}>
+                {pageControl("first", start, "시작", 1)}
+                <span aria-hidden="true">~</span>
+                {pageControl("last", last, "끝", from || 1)}
+                <span className="bk-review-range-unit">쪽</span>
+                {index === ranges.length - 1 && ranges.length < 100 &&
+                  <button className="bk-chip bk-review-add-range" type="button" onClick={() => {
+                    const key = nextRangeKey.current++;
+                    setRanges((current) => [...current, { key, first: "", last: "" }]);
+                  }}>+ 구간</button>}
+                {ranges.length > 1 && <button type="button" aria-label={`${index + 1}번 범위 삭제`}
+                  onClick={() => setRanges((current) => current.filter((span) => span.key !== key))}>×</button>}
+              </div>;
+            })}
+          </fieldset>
         </div>
+      </> : <label>{usesReflectionPage ? "감상을 남길 쪽" : "이전 기록의 마지막 쪽"}
+        <input type="text" inputMode="numeric" value={page} onChange={(event) => setPage(event.target.value)} disabled={saving} />
+      </label>}
+    </section>
+    <div className="bk-card bk-review-note-disclosure">
+      <button type="button" className="bk-review-option" aria-expanded={showNote} aria-controls="review-note"
+        onClick={() => setShowNote(!showNote)}>
+        <img className="bk-review-icon" src={noteIcon} alt="" />
+        <span className="bk-review-option-label">생각노트</span>
+        <span className="bk-review-option-arrow" aria-hidden="true">▾</span>
+      </button>
+      <div id="review-note" className="bk-review-note-fold" hidden={!showNote}>
+        <div className="bk-review-note-fold-inner">
+          <section className="bk-review-note-content" aria-label="생각노트">
             <div className="bk-review-actions">
               <button type="button" className="action-button" disabled={uploading || saving} onClick={() => {
                 if (photos.length >= maximumRecordPhotos) showPhotoLimit();
                 else photoInput.current?.click();
               }}>
                 <img className="bk-review-icon" src={cameraIcon} alt="" /> <span>{uploading ? "사진 준비 중…" : "사진 첨부"}</span>
-          </button>
+              </button>
               <button type="button" className="action-button" aria-haspopup="dialog" onClick={() => setShowDrawing(true)}>
                 <img className="bk-review-icon" src={pencilIcon} alt="" /> <span>그림 그리기</span>
-          </button>
-        </div>
+              </button>
+            </div>
             <div className="bk-review-entry">
               {(photos.length > 0 || drawingSource) && <MediaCarousel trackClassName="bk-review-attachments"
                 revealSlide={revealedAttachment} slides={[
@@ -263,9 +343,37 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
               <div className="bk-review-paper">
                 <textarea autoFocus={mode === "reflection"} aria-label="책을 읽고 어떤 느낌이 들었나요?" value={text} onChange={(event) => setText(event.target.value)}
                   maxLength={6000} rows={4} placeholder="오늘의 이야기를 남겨 봐요. #책추천처럼 해시태그를 쓸 수 있어요." />
-                <span aria-hidden="true">🐻</span>
+                <span aria-hidden="true">🌱</span>
               </div>
-        </div>
+            </div>
+            <div className="bk-review-note-heading">
+              <button type="button" className="action-button action-text bk-review-prompts-toggle" aria-expanded={showMoreQuestions}
+                aria-controls="review-prompts" onClick={() => setShowMoreQuestions(!showMoreQuestions)}>
+                <span className="bk-review-prompt-icon" aria-hidden="true">🐻</span>
+                <span className="bk-review-prompt-label">{showMoreQuestions ? "질문 접기" : "무엇을 쓸지 모르겠다면?"}</span>
+              </button>
+            </div>
+            <div id="review-prompts" className="bk-review-prompts-panel" hidden={!showMoreQuestions}>
+              <ul className="bk-review-prompts" aria-live="polite" aria-atomic="true">
+                {questions.map((question, index) => <li key={index}>
+                  <span><span aria-hidden="true">{index === 0 ? "⭐" : "🌱"} </span>{question}</span>
+                  <button type="button" aria-label={`${index + 1}번 질문 새로고침`}
+                    onClick={() => setQuestions((current) => {
+                      const [replacement] = pickThoughtQuestions(current, 1);
+                      return current.map((item, position) => position === index ? replacement : item);
+                    })}>
+                    <span aria-hidden="true">↻</span>
+                  </button>
+                </li>)}
+              </ul>
+            </div>
+            <div className="bk-review-feelings" role="group" aria-label="감정 선택">
+              <div className="bk-moods">{readingMoods.map(([face, name]) =>
+                <button type="button" key={name} className="bk-chip" aria-pressed={selectedMood === name} disabled={saving}
+                  onClick={() => setMood(selectedMood === name ? "" : name)}>
+                  <img src={face} alt="" />{name}
+                </button>)}</div>
+            </div>
             <input ref={photoInput} type="file" accept="image/*" multiple aria-label="독서 사진" hidden disabled={uploading || saving} onChange={async (event) => {
               const files = Array.from(event.currentTarget.files ?? []);
               event.currentTarget.value = "";
@@ -287,7 +395,8 @@ function Editor({ book, record, previous, minimumPage, lastAllowedPage, mode }: 
                 setUploading(false);
               }
             }} />
-        </section>
+          </section>
+        </div>
       </div>
     </div>
     {showDrawing && <Overlay kind="sheet" title="그림 그리기" className="bk-drawing-sheet"
@@ -317,18 +426,25 @@ function CoinRewardDialog({ reward, onClose }: { reward: RecordSaveResult; onClo
   }
   const earned = reward.rewards.reduce((sum, { coins }) => sum + coins, 0);
 
-  return <Overlay title="코인을 받았어요!" className="coin-reward-modal" closeButton={false}
+  return <Overlay title={earned ? "코인을 받았어요!" : "가구를 받았어요!"} className="coin-reward-modal" closeButton={false}
     backdrop={false} historyEntry={false} onClose={onClose}
-    illustration={<img className="coin-reward-art" src={coinIcon} alt="" />}
-    footer={<Button type="button" autoFocus onClick={onClose}>확인</Button>}>
-    <p className="coin-reward-total">+{earned.toLocaleString("ko-KR")}코인</p>
-    <dl className="coin-reward-details">
-      {[...totals].map(([label, coins]) => <div key={label}>
-        <dt>{label}</dt><dd>+{coins.toLocaleString("ko-KR")}</dd>
-      </div>)}
-      <div className="coin-reward-balance">
-        <dt>보유 코인</dt><dd>{reward.coins.toLocaleString("ko-KR")}코인</dd>
-      </div>
-    </dl>
+    illustration={earned ? <img className="coin-reward-art" src={coinIcon} alt="" /> : undefined}
+    footer={<>
+      {reward.furnitureReward && <Link className="bk-chip" to="/decorate"
+        state={{ previewItem: reward.furnitureReward.id }}>내 가구 보기</Link>}
+      <Button type="button" autoFocus onClick={onClose}>확인</Button>
+    </>}>
+    {reward.furnitureReward && <p className="bk-collection-reward-name">{reward.furnitureReward.name} 받았어요.</p>}
+    {earned > 0 && <>
+      <p className="coin-reward-total">+{earned.toLocaleString("ko-KR")}코인</p>
+      <dl className="coin-reward-details">
+        {[...totals].map(([label, coins]) => <div key={label}>
+          <dt>{label}</dt><dd>+{coins.toLocaleString("ko-KR")}</dd>
+        </div>)}
+        <div className="coin-reward-balance">
+          <dt>보유 코인</dt><dd>{reward.coins.toLocaleString("ko-KR")}코인</dd>
+        </div>
+      </dl>
+    </>}
   </Overlay>;
 }

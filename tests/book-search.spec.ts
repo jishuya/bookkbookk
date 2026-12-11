@@ -290,8 +290,8 @@ test("adds a reflection on an earlier page without moving reading progress backw
   await expect(totalPages).toHaveValue("220");
   await totalPages.fill("240");
   await expect(page.locator(".bk-story-total-pages-inline").getByRole("button", { name: "저장" })).toHaveCount(0);
-  await expect(page.getByRole("slider", { name: "독서 진행률" })).toHaveAttribute("aria-valuetext", "20 / 240쪽");
-  await expect(page.getByRole("textbox", { name: "책을 읽고 어떤 느낌이 들었나요?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "전체 쪽수 240쪽 수정" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "생각노트" })).toHaveAttribute("aria-expanded", "false");
 });
 
 test("records pages with optional mood and note for a book without a total", async ({ page }) => {
@@ -304,7 +304,7 @@ test("records pages with optional mood and note for a book without a total", asy
     json: { books: [book], records: [], furniture: [], room: {}, coins: 0 },
   }));
   await page.route("**/api/bookku/records", (route) => {
-    book.current_page = route.request().postDataJSON().lastPage;
+    book.current_page = route.request().postDataJSON().pageRanges[0][1];
     return route.fulfill({ json: { rewards: [] } });
   });
 
@@ -314,15 +314,29 @@ test("records pages with optional mood and note for a book without a total", asy
     { lastPage: 60, mood: "", text: "주인공의 용기가 기억에 남아요." },
   ]) {
     await page.goto("/record/my-book");
-    await page.getByRole("textbox", { name: /마지막으로 읽은 쪽/ }).fill(String(entry.lastPage));
-    if (entry.mood) await page.getByRole("group", { name: "감정 선택" }).getByRole("button", { name: entry.mood }).click();
-    if (entry.text) await page.getByRole("textbox", { name: "책을 읽고 어떤 느낌이 들었나요?" }).fill(entry.text);
+    await page.getByLabel("1번 시작 쪽").fill("1");
+    await page.getByLabel("1번 끝 쪽").fill(String(entry.lastPage));
+    const addNote = page.getByRole("button", { name: "생각노트" });
+    await expect(page.getByRole("group", { name: "감정 선택" })).toBeHidden();
+    await expect(addNote).toHaveAttribute("aria-expanded", "false");
+    if (entry.mood) {
+      await addNote.click();
+      await page.getByRole("group", { name: "감정 선택" }).getByRole("button", { name: entry.mood }).click();
+      await addNote.click();
+      await expect(addNote).toHaveAttribute("aria-expanded", "false");
+    }
+    if (entry.text) {
+      await addNote.click();
+      await page.getByRole("textbox", { name: "책을 읽고 어떤 느낌이 들었나요?" }).fill(entry.text);
+      await addNote.click();
+      await expect(addNote).toHaveAttribute("aria-expanded", "false");
+    }
 
     const saved = page.waitForResponse("**/api/bookku/records");
     await page.getByRole("button", { name: "독서 기록 저장하기" }).click();
     const response = await saved;
     expect(response.ok()).toBe(true);
-    expect(response.request().postDataJSON()).toMatchObject(entry);
+    expect(response.request().postDataJSON()).toMatchObject({ pageRanges: [[1, entry.lastPage]], mood: entry.mood, text: entry.text });
     expect(response.request().postDataJSON()).not.toHaveProperty("reflectionPage");
     await expect(page).toHaveURL(/\/books\/my-book$/);
   }

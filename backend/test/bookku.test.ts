@@ -84,6 +84,8 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/furniture/apply", { item: "background-home" }, owner)).status, 409);
     const basicLight = data.furniture.find((item: { id: string }) => item.id === "light-basic");
     assert.equal(basicLight.price, 60);
+    assert.equal(data.furniture.find((item: { id: string }) => item.id === "shelf-basic").price, 0);
+    assert.equal(data.furniture.find((item: { id: string }) => item.id === "ornament-cat").price, 900);
     assert.equal(basicLight.owned, false);
     assert.equal(data.room.ornament, undefined);
     for (const deleted of ["plant-basic", "shelf-pink", "decor-purple-bear", "signboard-garden"]) {
@@ -118,7 +120,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     }, owner)).status, 400);
     const completion = await post("/bookku/records", last, owner);
     assert.equal(completion.status, 200, completion.ok ? undefined : await completion.text());
-    assert.equal((await completion.json()).coins, 20);
+    assert.equal((await completion.json()).coins, 10);
     const updatedEnd = "2026-11-28";
     assert.equal((await post("/bookku/records", {
       ...last, id: randomUUID(), readingSchedule: { ...readingSchedule, endedOn: updatedEnd },
@@ -126,7 +128,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/records", { ...reading, edit: true, lastPage: 12, photo: null }, owner)).status, 200);
     assert.equal((await post("/bookku/records", { id: randomUUID(), book, text: "감상만" }, owner)).status, 200);
     data = await (await get("/bookku", owner)).json();
-    assert.equal(data.coins, 20);
+    assert.equal(data.coins, 10);
     assert.equal(data.earnedDays, 1);
     assert.deepEqual(data.attendanceDays, [data.records[0].day]);
     assert.equal(data.books[0].current_page, 50);
@@ -148,7 +150,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal(quoteEntry.quote, "별빛이 길을 비췄다.");
     assert.equal(quoteEntry.text, "그 장면이 기억에 남았어요.");
     assert.equal(quoteEntry.last_page, null);
-    assert.equal(data.coins, 20);
+    assert.equal(data.coins, 10);
     assert.equal((await post("/bookku/records", { ...quoteRecord, edit: true, quote: "" }, owner)).status, 400);
     const otherBook = randomUUID();
     assert.equal((await post("/bookku/books", { ...bookBody, id: otherBook }, other)).status, 201);
@@ -156,7 +158,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     const justQuote = { id: randomUUID(), book: otherBook, quote: "기억하고 싶은 문장" };
     const steps = [first, justQuote, { ...justQuote, edit: true, quote: "수정한 문장" },
       { id: randomUUID(), book: otherBook, lastPage: 20 }];
-    for (const [index, expected] of [7, 10, 10, 11].entries()) {
+    for (const [index, expected] of [5, 10, 10, 10].entries()) {
       const saved = await post("/bookku/records", steps[index], other);
       assert.equal(saved.status, 200, saved.ok ? undefined : await saved.text());
       assert.equal((await saved.json()).coins, expected);
@@ -166,7 +168,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
       SELECT $1, (now() AT TIME ZONE 'Asia/Seoul')::date - n FROM generate_series(1, 2) AS n`, [otherUser.id]);
     const growth = await (await get("/bookku", other)).json();
     assert.deepEqual(growth.growth, { stage: 1, reflectionDays: 1 });
-    assert.equal(growth.coinHistory.filter((entry: { kind: string }) => entry.kind === "pages").length, 1);
+    assert.equal(growth.coinHistory.filter((entry: { kind: string }) => entry.kind === "pages").length, 0);
     const storyRecommendation = "책 이야기에서 입력한 추천사";
     const storyBody = { book, recommendation: storyRecommendation, rating: 5 };
     assert.equal((await post("/bookku/story-recommendation", storyBody, owner)).status, 404);
@@ -205,9 +207,12 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/story-recommendation", { book, recommendation: "", rating: 0 }, owner)).status, 204);
     assert.equal((await (await get("/bookku", owner)).json()).books[0].story_ribbon, null);
     assert.equal((await post("/bookku/furniture/buy", { item: "shelf-pink" }, owner)).status, 404);
+    const insufficient = await post("/bookku/furniture/buy", { item: "shelf-frog-pond" }, owner);
+    assert.equal(insufficient.status, 409);
+    assert.equal((await insufficient.json()).error.message, "2,690코인이 더 필요해요.");
     await pool.query("UPDATE furniture SET shop_archived = true WHERE id = 'shelf-frog-pond'");
     await pool.query(`INSERT INTO attendance_rewards (user_id, day, coins)
-      SELECT $1, current_date - n, 10 FROM generate_series(1, 20) AS n`, [user.id]);
+      SELECT $1, current_date - n, 136 FROM generate_series(1, 20) AS n`, [user.id]);
     const archivedPurchase = await post("/bookku/furniture/buy", { item: "shelf-frog-pond" }, owner);
     assert.equal(archivedPurchase.status, 409);
     assert.equal((await archivedPurchase.json()).error.code, "ITEM_ARCHIVED");
@@ -218,7 +223,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/furniture/apply", { item: "shelf-frog-pond" }, owner)).status, 204);
     assert.equal((await post("/bookku/furniture/apply", { item: "shelf-frog-pond", position: { x: 1, y: 1 } }, owner)).status, 400);
     data = await (await get("/bookku", owner)).json();
-    assert.equal(data.coins, 40);
+    assert.equal(data.coins, 30);
     assert.equal(data.room.shelf, "shelf-frog-pond");
     assert.equal(data.books[0].featured_slot, 6);
     assert.equal(data.books[0].current_page, 50);
@@ -226,7 +231,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     const ornament = "ornament-cat";
     assert.equal((await post("/bookku/furniture/apply", { item: ornament }, owner)).status, 409);
     await pool.query(`INSERT INTO attendance_rewards (user_id, day, coins)
-      SELECT $1, current_date - n, 10 FROM generate_series(21, 26) AS n`, [user.id]);
+      SELECT $1, current_date - n, 150 FROM generate_series(21, 26) AS n`, [user.id]);
     assert.equal((await post("/bookku/furniture/buy", { item: ornament }, owner)).status, 204);
     assert.equal((await post("/bookku/furniture/apply", { item: ornament, position: { x: 7.25, y: -4.5 } }, owner)).status, 204);
     assert.equal((await post("/bookku/furniture/apply", { item: ornament }, owner)).status, 204);
@@ -253,7 +258,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/furniture/apply", {
       item: "table-basic", position: { x: 5, y: -2, scale: 2 },
     }, owner)).status, 400);
-    assert.equal(data.coins, 40);
+    assert.equal(data.coins, 30);
 
     assert.equal((await post("/bookku/books/remove", { book }, other)).status, 404);
     const removal = { book, id: record };
@@ -370,14 +375,14 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     const restoredItem = restoredData.furniture.find((item: { id: string }) => item.id === restoredShelf);
     assert.equal(restoredItem.shop_archived, false);
     assert.equal(restoredItem.attendance_required, 0);
-    assert.equal(restoredItem.price, 180);
+    assert.equal(restoredItem.price, 2700);
     assert.equal(restoredItem.owned, false);
-    await pool.query("UPDATE attendance_rewards SET coins = coins + 180 WHERE user_id = $1 AND day = current_date - 1", [user.id]);
+    await pool.query("UPDATE attendance_rewards SET coins = coins + 2700 WHERE user_id = $1 AND day = current_date - 1", [user.id]);
     const beforePurchase = await (await get("/bookku", owner)).json();
     assert.equal((await post("/bookku/furniture/buy", { item: restoredShelf }, owner)).status, 204);
     assert.equal((await post("/bookku/furniture/buy", { item: restoredShelf }, owner)).status, 204);
     const afterPurchase = await (await get("/bookku", owner)).json();
-    assert.equal(afterPurchase.coins, beforePurchase.coins - 180);
+    assert.equal(afterPurchase.coins, beforePurchase.coins - 2700);
     assert.equal(afterPurchase.furniture.find((item: { id: string }) => item.id === restoredShelf).owned, true);
 
     const subscription = { endpoint, keys: { p256dh: key, auth: randomBytes(16).toString("base64url") } };
@@ -396,6 +401,108 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal((await post("/bookku/visit", {}, renewed)).status, 204);
     await deliverReminders(pool, send, new Date(at + 1000));
     assert.equal(sent.length, 1);
+    const rangeBook = randomUUID();
+    assert.equal((await post("/bookku/books", { id: rangeBook, title: "건너 읽는 책", pages: 110 }, renewed)).status, 201);
+    const { rows: [{ today, yesterday }] } = await pool.query(`SELECT
+      ((now() AT TIME ZONE 'Asia/Seoul')::date)::text AS today,
+      ((now() AT TIME ZONE 'Asia/Seoul')::date - 1)::text AS yesterday`);
+    const pastRange = { id: randomUUID(), book: rangeBook, readOn: yesterday, pageRanges: [[1, 10]] };
+    const pastSave = await post("/bookku/records", pastRange, renewed);
+    assert.equal(pastSave.status, 200, pastSave.ok ? undefined : await pastSave.text());
+    assert.deepEqual((await pastSave.json()).rewards, []);
+    const jump = { id: randomUUID(), book: rangeBook, readOn: today, pageRanges: [[100, 110], [103, 108], [50, 55]] };
+    const jumpSave = await post("/bookku/records", jump, renewed);
+    assert.equal(jumpSave.status, 200, jumpSave.ok ? undefined : await jumpSave.text());
+    assert.deepEqual((await jumpSave.json()).rewards, [{ kind: "pages", coins: 17 }]);
+    data = await (await get("/bookku", renewed)).json();
+    assert.equal(data.books.find((item: { id: string }) => item.id === rangeBook).range_pages, 27);
+    assert.equal(data.books.find((item: { id: string }) => item.id === rangeBook).range_completed_on, null);
+    const storedJump = data.records.find((item: { id: string }) => item.id === jump.id);
+    assert.equal(storedJump.pages_read, 17);
+    assert.deepEqual(storedJump.page_ranges, [[50, 55], [100, 110]]);
+    assert.equal(data.records.find((item: { id: string }) => item.id === pastRange.id).day, yesterday);
+    const coinsBeforeManual = data.coins;
+    assert.equal((await post("/bookku/books/completion", { book: rangeBook, completed: true }, renewed)).status, 204);
+    data = await (await get("/bookku", renewed)).json();
+    const manuallyFinished = data.books.find((item: { id: string }) => item.id === rangeBook);
+    assert.equal(manuallyFinished.manually_completed_on, today);
+    assert.equal(manuallyFinished.current_page, 27);
+    assert.equal(manuallyFinished.range_completed_on, null);
+    assert.equal(data.coins, coinsBeforeManual);
+    assert.equal(data.records.filter((item: { book_id: string }) => item.book_id === rangeBook).length, 2);
+    const finish = { id: randomUUID(), book: rangeBook, completeBook: true };
+    const finishSave = await post("/bookku/records", finish, renewed);
+    assert.equal(finishSave.status, 200, finishSave.ok ? undefined : await finishSave.text());
+    const finishRewards = (await finishSave.json()).rewards;
+    assert.deepEqual(finishRewards, [{ kind: "pages", coins: 33 }, { kind: "completion", coins: 5 }]);
+    const repeatedCompletion = await post("/bookku/records", { ...finish, id: randomUUID() }, renewed);
+    assert.equal(repeatedCompletion.status, 200);
+    assert.deepEqual((await repeatedCompletion.json()).rewards, []);
+    const repeat = { ...jump, id: randomUUID() };
+    assert.deepEqual((await (await post("/bookku/records", repeat, renewed)).json()).rewards, []);
+    const { rows: credits } = await pool.query(`SELECT range_reward_pages FROM reading_records WHERE book_id = $1
+      ORDER BY range_reward_pages`, [rangeBook]);
+    assert.deepEqual(credits.map((row) => row.range_reward_pages), [0, 0, 17, 83]);
+    data = await (await get("/bookku", renewed)).json();
+    const fullyRead = data.books.find((item: { id: string }) => item.id === rangeBook);
+    assert.equal(fullyRead.range_completed_on, today);
+    assert.equal(fullyRead.manually_completed_on, null);
+    const filledGap = data.records.find((item: { id: string }) => item.id === finish.id);
+    assert.equal(filledGap.day, today);
+    assert.equal(filledGap.pages_read, 83);
+    assert.deepEqual(filledGap.page_ranges, [[11, 49], [56, 99]]);
+    assert.equal((await post("/bookku/records", { ...jump, edit: true, pageRanges: [[110, 111]] }, renewed)).status, 400);
+
+    const shortBook = randomUUID();
+    assert.equal((await post("/bookku/books", { id: shortBook, title: "스물세 쪽 책", pages: 23 }, renewed)).status, 201);
+    const shortSave = await post("/bookku/records", { id: randomUUID(), book: shortBook, completeBook: true, text: "두 번째 감상" }, renewed);
+    assert.equal(shortSave.status, 200, shortSave.ok ? undefined : await shortSave.text());
+    assert.deepEqual((await shortSave.json()).rewards, [{ kind: "completion", coins: 5 }]);
+    const shortRecord = (await (await get("/bookku", renewed)).json()).records.find((entry: { book_id: string }) => entry.book_id === shortBook);
+    assert.equal(shortRecord.pages_read, 23);
+
+    const collectionBook = randomUUID();
+    assert.equal((await post("/bookku/books", { id: collectionBook, title: "컨셉 기록", pages: 100 }, other)).status, 201);
+    const collectionCatalog = (await (await get("/bookku", other)).json()).furniture.filter((item: { collection: string | null }) => item.collection);
+    assert.equal(collectionCatalog.length, 108);
+    const locked = await post("/bookku/furniture/buy", { item: "collection-emerald-rug" }, other);
+    assert.equal((await locked.json()).error.code, "COLLECTION_REWARD");
+    await pool.query("DELETE FROM attendance_rewards WHERE user_id = $1 AND day = $2", [otherUser.id, today]);
+    await pool.query(`INSERT INTO attendance_rewards (user_id, day)
+      SELECT $1, $2::date - n FROM generate_series(3, 9) AS n ON CONFLICT DO NOTHING`, [otherUser.id, today]);
+    const saveCollection = async (details: object) => {
+      const saved = await post("/bookku/records", { book: collectionBook, id: randomUUID(), readOn: today, ...details }, other);
+      assert.equal(saved.status, 200, saved.ok ? undefined : await saved.text());
+      return saved.json();
+    };
+    const advanceCollectionDay = () => pool.query(`UPDATE furniture_concept_progress SET
+      awarded_on = LEAST(awarded_on, $2::date), activity_day = $2 WHERE user_id = $1`, [otherUser.id, yesterday]);
+    const collectionState = async () => (await (await get("/bookku", other)).json()).collection;
+    assert.equal((await (await get("/bookku", other)).json()).earnedDays, 9);
+    assert.equal((await saveCollection({ pageRanges: [[1, 1]] })).furnitureReward.id, "collection-emerald-rug");
+    assert.equal((await saveCollection({ text: "오늘 두 번째 기록" })).furnitureReward, undefined);
+    assert.equal((await collectionState()).awardedToday, true);
+    await advanceCollectionDay();
+    assert.equal((await saveCollection({ pageRanges: [[2, 2]] })).furnitureReward, undefined);
+    assert.equal((await saveCollection({ pageRanges: [[3, 3]] })).furnitureReward, undefined);
+    assert.equal((await collectionState()).steps, 1);
+    await advanceCollectionDay();
+    await saveCollection({ pageRanges: [[4, 4]] });
+    assert.equal((await collectionState()).steps, 2);
+    await advanceCollectionDay();
+    assert.equal((await saveCollection({ pageRanges: [[5, 5]] })).furnitureReward.id, "collection-emerald-table");
+    await advanceCollectionDay();
+    assert.equal((await saveCollection({ text: "오늘의 감상" })).furnitureReward.id, "collection-emerald-shelf");
+    for (const category of ["sofa", "wall", "floor", "awning", "signboard", "decor"]) {
+      await advanceCollectionDay();
+      assert.equal((await saveCollection({ text: "다음 감상" })).furnitureReward.id, `collection-emerald-${category}`);
+    }
+    assert.equal((await collectionState()).nextPosition, 10);
+    assert.equal((await saveCollection({ text: "같은 날 알라딘에는 반영되지 않아요" })).furnitureReward, undefined);
+    await advanceCollectionDay();
+    assert.equal((await saveCollection({ text: "알라딘 첫 감상" })).furnitureReward.id, "collection-aladdin-rug");
+    assert.equal((await post("/bookku/furniture/apply", { item: "collection-aladdin-rug" }, other)).status, 204);
+
     await deliverReminders(pool, send, new Date(at + 4 * day));
     assert.equal(sent.length, 2);
     assert.equal((await post("/push/unsubscribe", { endpoint }, renewed)).status, 204);

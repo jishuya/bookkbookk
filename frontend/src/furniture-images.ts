@@ -18,6 +18,17 @@ for (const [path, url] of Object.entries(imageFiles)) {
   if (path.includes("/catalog/storybook/")) storybookItems.add(item);
 }
 
+const collectionImages = import.meta.glob<string>(
+  "./assets/bookku/decorate/locked-concepts/*/*.webp",
+  { eager: true, query: "?url", import: "default" },
+);
+for (const [path, url] of Object.entries(collectionImages)) {
+  const parts = path.split("/");
+  const id = `collection-${parts.at(-2)}-${parts.at(-1)?.replace(".webp", "")}`;
+  images.set(`${id}/room`, url);
+  storybookItems.add(id);
+}
+
 export function catalogImage(item?: string, role: ImageRole = "room") {
   return item === undefined ? undefined : images.get(`${item}/${role}`);
 }

@@ -317,9 +317,10 @@ body:has(.bk-nav) .toast-stack {
 
 .bk-back-button {
   flex: none;
-  padding-inline: .65rem;
-  font-size: var(--text-sm);
-  white-space: nowrap;
+  inline-size: var(--button-size);
+  block-size: var(--button-size);
+  padding: 0;
+  border-radius: 50%;
 }
 .bk-back-button:enabled,
 .bk-editor-shop {

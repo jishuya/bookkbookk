@@ -24,7 +24,7 @@ const pageTitles = [
   ["/forgot-password", "비밀번호 재설정"], ["/reset-password", "비밀번호 재설정"],
   ["/settings", "마이페이지"], ["/account", "마이페이지"], ["/admin", "개발자 모드"],
   ["/books", "내 책장"], ["/books/new", "새 책 등록하기"],
-  ["/record", "독서 기록하기"], ["/decorate", "북카페 꾸미기"], ["/decorate/shop", "꾸미기 상점"], ["/journal", "내 독서 기록"],
+  ["/record", "독서 기록하기"], ["/decorate", "북카페 꾸미기"], ["/decorate/shop", "꾸미기 상점"], ["/decorate/collection", "컨셉 수집"], ["/journal", "내 독서 기록"],
   ...(import.meta.env.DEV ? [["/dev/components", "UI 예제"]] : []),
 ];
 
@@ -42,7 +42,7 @@ export function BookkuLayout() {
   const shopScreen = !!matchPath("/decorate/shop", location.pathname);
   const homeRoute = !!matchPath("/", location.pathname);
   const homeScreen = homeRoute || storyFromHome || (!!matchPath("/record", location.pathname) && location.state?.fromCafe === true);
-  const backTo = reviewScreen ? "/record" : shopScreen ? "/decorate"
+  const backTo = reviewScreen ? "/record" : (shopScreen || location.pathname === "/decorate/collection") ? "/decorate"
     : location.pathname === "/books/new" ? "/books"
     : location.pathname === "/admin" ? "/settings"
     : ["/settings", "/account"].includes(location.pathname) ? "/" : undefined;

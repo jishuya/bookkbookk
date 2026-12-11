@@ -4,10 +4,11 @@ import { localDay, shiftMonth, summarize, useBookku } from "./bookku-data";
 import { ReadingCard } from "./Books";
 import { homeIcons } from "./home-icons";
 import openBook from "./assets/bookku/reading/icons/stat-icon-open-book.webp";
-import pencil from "./assets/bookku/reading/icons/home-icon-pencil.webp";
 import bear from "./assets/bookku/stickers/bear.webp";
 import sprout from "./assets/bookku/stickers/sprout.webp";
 import "./journal.css";
+
+const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
 export function Journal() {
   const { data } = useBookku();
@@ -37,13 +38,15 @@ export function Journal() {
     dailyPages.set(record.day, (dailyPages.get(record.day) ?? 0) + record.pages_read);
   }
   const monthPages = [...dailyPages].reduce((sum, [day, pages]) => day.startsWith(month) ? sum + pages : sum, 0);
-  const monthCompleted = data.books.filter((book) => book.current_page === book.total_pages &&
-    data.records.find((record) => record.book_id === book.id && record.last_page === book.total_pages && record.pages_read > 0)?.day.startsWith(month)).length;
+  const monthCompleted = data.books.filter((book) => (book.manually_completed_on ?? book.range_completed_on ??
+    (book.current_page === book.total_pages
+      ? data.records.find((record) => record.book_id === book.id && record.last_page === book.total_pages && record.pages_read > 0)?.day
+      : undefined))?.startsWith(month)).length;
   const monthAttendance = [...attendance].filter((day) => day.startsWith(month)).length;
   const entries = data.records.filter((record) => record.day === selected);
   const selectedPages = dailyPages.get(selected) ?? 0;
+  const selectedDate = new Date(selected + "T00:00:00Z");
   const lastRecordedDay = [...dailyPages.keys()].reduce((latest, day) => day < today && day > latest ? day : latest, "");
-  const selectedDate = `${number}월 ${Number(selected.slice(-2))}일`;
   const selectDay = (day: string) => setQuery(day === today ? {} : { day }, { replace: true });
   const move = (offset: number) => {
     const next = shiftMonth(month, offset);
@@ -71,7 +74,7 @@ export function Journal() {
         {selected === today && <img className="bk-journal-sprout" src={sprout} alt="" />}
       </header>
       <div className="bk-journal-week" aria-hidden="true">
-        {["일", "월", "화", "수", "목", "금", "토"].map((day) => <span key={day}>{day}</span>)}
+        {weekdays.map((day) => <span key={day}>{day}</span>)}
       </div>
       <div className="bk-journal-dates">
         {Array.from({ length: first }, (_, index) => <span key={index} />)}
@@ -87,11 +90,14 @@ export function Journal() {
         })}
       </div>
     </section>
-    <section className="bk-section" aria-labelledby="journal-entries">
+    <section className="bk-journal-entries" aria-labelledby="journal-entries">
       <header className="bk-journal-entries-heading">
-        <h2 id="journal-entries" aria-live="polite"><img className="bk-journal-icon" src={pencil} alt="" />{selectedDate} 독서 기록
-          {selectedPages > 0 && <span> · {selectedPages.toLocaleString("ko-KR")}쪽</span>}
-        </h2>
+        <div className="bk-journal-entries-label" aria-live="polite">
+          <h2 id="journal-entries">
+            <time dateTime={selected}>{number}월 {selectedDate.getUTCDate()}일</time>{" "}독서기록
+          </h2>
+          {selectedPages > 0 && <p>총 {selectedPages.toLocaleString("ko-KR")}쪽 읽음</p>}
+        </div>
         <Link className="bk-journal-add" to="/record" aria-label="기록 추가">+</Link>
       </header>
       {entries.length > 0 ? entries.map((record) => <ReadingCard key={record.id}

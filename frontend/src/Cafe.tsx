@@ -1,12 +1,14 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { BookCover, bookPercent, BookStats, FeaturedBookPicker, featuredSlots, storyRecommendationText } from "./Books";
 import { PastExhibitions } from "./CafeExhibitions";
 import { useAuth } from "./auth";
 import { categories, isBookCompleted, type BookkuData, type Category, type Furniture, type FurniturePosition, useBookku } from "./bookku-data";
 import { renderLockedShopConcepts } from "./LockedShopConcepts";
 import { useFeedback } from "./feedback";
+import { Overlay } from "./Overlay";
+import { Button } from "./ui";
 import { catalogImage, isStorybookFurniture, shopFurnitureImage } from "./furniture-images";
 import floor from "./assets/bookku/decorate/floor.webp";
 import counter from "./assets/bookku/decorate/counter-compact.webp";
@@ -308,7 +310,8 @@ function HomeRoom({ onPick, onHistory }: { onPick: (slot: number) => void; onHis
     }
   }
   for (const book of completedBooks) {
-    if (book.manually_completed_on) completionDays.set(book.id, book.manually_completed_on);
+    const completion = book.manually_completed_on ?? completionDays.get(book.id) ?? book.range_completed_on;
+    if (completion) completionDays.set(book.id, completion);
   }
   // Fall back to registration order for books without a completion date.
   const booksWithoutCompletion = completedBooks.filter((book) => !completionDays.has(book.id))
@@ -494,12 +497,14 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
   const { data, save } = useBookku();
   const { askConfirm, toast } = useFeedback();
   const location = useLocation();
+  const navigate = useNavigate();
   const initialItem = shop ? undefined : data.furniture.find((item) => item.owned && item.id === location.state?.previewItem);
-  const [selectedCategory, setCategory] = useState<Category>(initialItem?.category ?? "shelf");
+  const [selectedCategory, setCategory] = useState<Category>(initialItem?.category ?? location.state?.ownedCategory ?? "shelf");
   const [shopPage, setShopPage] = useState(1);
+  const [purchasedItem, setPurchasedItem] = useState<Furniture>();
   const shopGrid = useRef<HTMLDivElement>(null);
   const availableFurniture = data.furniture.filter((item) => shop
-    ? (item.shop_archived === false || (item.shop_archived === undefined &&
+    ? !item.collection && (item.shop_archived === false || (item.shop_archived === undefined &&
       (item.category === "ornament" || Object.values(defaultFurniture).includes(item.id)))) &&
       !hiddenShopItems.has(item.id) &&
       !["button", "background", "plant"].includes(item.category) &&
@@ -669,7 +674,7 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
     try {
       const remaining = data.coins - item.price;
       if (remaining < 0) {
-        toast.info(`${Math.abs(remaining)}코인이 더 필요해요.`);
+        toast.info(`${Math.abs(remaining).toLocaleString("ko-KR")}코인이 더 필요해요.`);
         return;
       }
       if (!await askConfirm({
@@ -678,7 +683,7 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
         illustrationSrc: furniturePurchaseArt,
       })) return;
       await save("furniture/buy", { item: item.id });
-      toast.success("내 가구에 추가했어요.");
+      setPurchasedItem(item);
     } catch (cause) { toast.error((cause as Error).message); }
     finally { setBusy(false); }
   }
@@ -716,6 +721,7 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
   if (!shop) return <div className="bk-decorate-editor" style={roomArt(draftRoom, positions)}>
     <div className="bk-editor-preview">
       <h2 className="bk-editor-preview-heading">미리보기</h2>
+      <Link className="bk-chip bk-editor-collection" to="/decorate/collection">컨셉 수집</Link>
       <Link className="bk-chip bk-editor-shop" to="/decorate/shop">
         <img src={shopIcon} alt="" />
         상점
@@ -827,17 +833,17 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
           <FurnitureArt id={item.id} color={item.color} image={image} />
         </div> : <FurnitureArt id={item.id} color={item.color} image={image} />}
         {(item.owned || !item.attendance_required) && <div className="bk-product-actions">
-          <p className="bk-product-status">{item.owned ? "✓ 보유 중" : <><img src={coinIcon} alt="" />{item.price}</>}</p>
+          <p className="bk-product-status">{item.owned ? "✓ 보유 중" : <><img src={coinIcon} alt="" />{item.price.toLocaleString("ko-KR")}</>}</p>
           {item.owned ? <Link className="bk-chip" to="/decorate" state={{ previewItem: item.id }}>미리보기</Link> :
             <button type="button" className="bk-chip" disabled={busy}
-              onClick={() => void buy(item)}>{data.coins < item.price ? `${item.price - data.coins}코인 더 필요` : "구매하기"}</button>}
+              onClick={() => void buy(item)}>{data.coins < item.price ? `${(item.price - data.coins).toLocaleString("ko-KR")}코인 더 필요` : "구매하기"}</button>}
         </div>}
       </article>;
   };
 
   const products = [
     ...entries.filter((item) => item !== starlightShelf).map(renderProduct),
-    ...renderLockedShopConcepts(category),
+    ...renderLockedShopConcepts(category, new Set(data.furniture.flatMap((item) => item.collection ? [item.collection] : []))),
   ];
   const pageCount = Math.max(1, Math.ceil(products.length / shopPageSize));
   const currentPage = Math.min(shopPage, pageCount);
@@ -870,6 +876,15 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
       })}
     </nav>}
     {starlightShelf && renderProduct(starlightShelf)}
+    {purchasedItem && <Overlay title="가구 구매 완료" className="bk-purchase-complete" closeButton={false}
+      historyEntry={false} onClose={() => setPurchasedItem(undefined)}
+      description="내 가구에서 확인하세요."
+      illustration={<img className="bk-purchase-complete-art"
+        src={furniturePurchaseArt} alt="" />}
+      footer={<>
+        <Button variant="secondary" onClick={() => setPurchasedItem(undefined)}>쇼핑 더하기</Button>
+        <Button autoFocus onClick={() => navigate("/decorate", { state: { ownedCategory: purchasedItem.category } })}>내 북카페 꾸미기</Button>
+      </>} />}
     <Link className="action-button bk-shop-decorate" to="/decorate">
       <img src={brush} alt="" />
       내 북카페 꾸미기

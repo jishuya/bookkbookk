@@ -2,7 +2,7 @@ import { RequestError } from "./api";
 import { Button } from "./ui";
 import { useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type Ref } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { findReflectionTags, hasReflection, imageUrl, isBookCompleted, localDay, maximumBookPages, preparePhoto, readingPhotoIds, shiftMonth, summarize, useBookku, type Book, type Reading } from "./bookku-data";
+import { findReflectionTags, hasReflection, imageUrl, isBookCompleted, localDay, maximumBookPages, preparePhoto, readingPhotoIds, shiftMonth, summarize, useBookku, type Book, type Reading, type RecordSaveResult } from "./bookku-data";
 import { BookSearch, LibraryBookDetails, LibraryBookDetailsContent, useLibraryBookDetails, type BookSearchResult } from "./BookSearch";
 import { Overlay } from "./Overlay";
 import { MediaCarousel } from "./MediaCarousel";
@@ -258,7 +258,7 @@ export function NewBook({ onClose, onSaved }: { onClose?: () => void; onSaved?: 
     busy={busy} footer={submitButton}>{form}</Overlay> : form;
 }
 
-function ReflectionActions({ record, editUrl, fromBookStory }: { record: Reading; editUrl: string; fromBookStory: boolean }) {
+function ReflectionActions({ record, editUrl }: { record: Reading; editUrl: string }) {
   const { save } = useBookku();
   const { askConfirm, toast } = useFeedback();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -275,7 +275,7 @@ function ReflectionActions({ record, editUrl, fromBookStory }: { record: Reading
     closeActions();
     const confirmed = await askConfirm({
       title: "독서감상을 삭제할까요?",
-      message: record.last_page === null ? "저장된 감상과 첨부가 삭제돼요." : "감상과 첨부만 삭제되고 읽은 쪽수는 남아요.",
+      message: record.last_page === null && !record.page_ranges?.length ? "저장된 감상과 첨부가 삭제돼요." : "감상과 첨부만 삭제되고 읽은 쪽수는 남아요.",
       confirmText: "삭제",
       danger: true,
     });
@@ -300,14 +300,13 @@ function ReflectionActions({ record, editUrl, fromBookStory }: { record: Reading
       closeActions();
     }
   }}>
-    <button ref={trigger} type="button" className="bk-story-edit" aria-label={fromBookStory ? "감상 메뉴" : "기록 메뉴"}
+    <button ref={trigger} type="button" className="bk-story-edit" aria-label="감상 메뉴"
       aria-expanded={open} aria-controls={open ? actionsId : undefined} disabled={deleting} onClick={() => setOpen(!open)}>
       <span className="bk-story-edit-dots" aria-hidden="true">⋮</span>
     </button>
     {open && <div id={actionsId} className="bk-story-record-action-list">
-      <Link to={editUrl} state={fromBookStory ? { fromBookStory } : undefined}>수정하기</Link>
-      {(fromBookStory || hasReflection(record) || record.mood) &&
-        <button type="button" onClick={() => void removeReflection()}>삭제하기</button>}
+      <Link to={editUrl} state={{ fromBookStory: true }}>수정하기</Link>
+      <button type="button" onClick={() => void removeReflection()}>삭제하기</button>
     </div>}
   </div>;
 }
@@ -332,9 +331,13 @@ export function ReadingCard({ record, book, fromBookStory = false }: {
   const tags = findReflectionTags(record.text);
   const moodImage = fromBookStory ? undefined : readingMoodImage(record.mood);
   const date = <time dateTime={record.day}>{record.day.replaceAll("-", ". ")}</time>;
-  const pageLabel = record.reflection_page != null ? `${record.reflection_page}쪽 · 감상`
-    : record.last_page !== null ? `(${record.last_page}쪽)` : "";
+  const rangeLabel = record.page_ranges?.map(([first, last]) =>
+    first === last ? `${first}쪽` : `${first}~${last}쪽`).join(", ");
+  const pageLabel = rangeLabel || (record.reflection_page != null ? `${record.reflection_page}쪽 · 감상`
+    : record.last_page !== null ? `(${record.last_page}쪽)` : "");
   const pages = pageLabel && <span className="bk-story-record-page">{pageLabel}</span>;
+  const journalPageLabel = rangeLabel ? `${rangeLabel} 읽었어요` : record.last_page != null ? `${record.last_page.toLocaleString("ko-KR")}쪽까지 읽었어요`
+    : record.reflection_page != null ? `${record.reflection_page.toLocaleString("ko-KR")}쪽에 남긴 감상` : "";
   const notes = <>
     {record.text && <p className="bk-note">{record.text}</p>}
     {record.quote && <figure className="bk-reading-quote">
@@ -354,13 +357,13 @@ export function ReadingCard({ record, book, fromBookStory = false }: {
         {book && <strong>{book.title}</strong>}
         <div className="bk-story-record-date">{date}{pages}</div>
         {slides.length > 0 && <span className="bk-story-record-label">{photos.length > 0 ? "사진 기록" : "그림 기록"}</span>}
-      </> : <>
-        <div className="bk-journal-record-meta">
-          <div>{book && <strong>{book.title}</strong>}{pages}</div>
-          {date}
-        </div>
-      </>}
-      <ReflectionActions record={record} editUrl={editUrl} fromBookStory={fromBookStory} />
+        <ReflectionActions record={record} editUrl={editUrl} />
+      </> : <div className="bk-journal-record-meta">
+        <Link to={editUrl} className="bk-journal-record-title">
+          <span aria-hidden="true">📔</span><span>{book?.title ?? "독서 기록 수정"}</span>
+        </Link>
+        {journalPageLabel && <span className="bk-journal-page-bookmark">{journalPageLabel}</span>}
+      </div>}
     </header>
     {attachments && emotion ? <div className="bk-journal-record-media">{attachments}{emotion}</div> : attachments}
     {fromBookStory ? notes : (record.text || record.quote || (!attachments && emotion)) &&
@@ -373,8 +376,8 @@ export function ReadingCard({ record, book, fromBookStory = false }: {
   </article>;
 }
 
-function StoryCalendar({ label, value, min, onSelect, onClose }: {
-  label: string; value: string; min?: string; onSelect: (day: string) => void; onClose: () => void;
+export function StoryCalendar({ label, value, min, max, onSelect, onClose }: {
+  label: string; value: string; min?: string; max?: string; onSelect: (day: string) => void; onClose: () => void;
 }) {
   const [month, setMonth] = useState(() => (min && value < min ? min : value).slice(0, 7));
   const today = localDay();
@@ -389,7 +392,7 @@ function StoryCalendar({ label, value, min, onSelect, onClose }: {
       <button type="button" aria-label="이전 달" disabled={month === monthStart}
         onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
       <strong aria-live="polite">{year}년 {monthNumber}월</strong>
-      <button type="button" aria-label="다음 달" disabled={month === "9999-12"}
+      <button type="button" aria-label="다음 달" disabled={month === (max?.slice(0, 7) ?? "9999-12")}
         onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
     </div>
     <div className="bk-story-calendar-grid">
@@ -399,11 +402,11 @@ function StoryCalendar({ label, value, min, onSelect, onClose }: {
       {Array.from({ length: last.getUTCDate() }, (_, index) => {
         const day = `${month}-${String(index + 1).padStart(2, "0")}`;
         return <button key={day} type="button" aria-label={day} aria-pressed={day === value}
-          aria-current={day === today ? "date" : undefined} disabled={!!min && day < min}
+          aria-current={day === today ? "date" : undefined} disabled={(!!min && day < min) || (!!max && day > max)}
           onClick={() => onSelect(day)}>{index + 1}</button>;
       })}
     </div>
-    <button className="bk-chip bk-story-calendar-today" type="button" disabled={!!min && today < min}
+    <button className="bk-chip bk-story-calendar-today" type="button" disabled={(!!min && today < min) || (!!max && today > max)}
       onClick={() => onSelect(today)}>오늘</button>
   </Overlay>;
 }
@@ -416,7 +419,7 @@ export function bookReadingDates(book: Book, records: Reading[]) {
   const started = book.reading_started_on ?? (book.created_at ? localDay(new Date(book.created_at)) : "");
   const ended = book.reading_ended_on ?? (book.total_pages !== null && book.current_page >= book.total_pages
     ? records.filter((record) => record.book_id === book.id && record.last_page === book.total_pages).at(-1)?.day
-    : undefined);
+    : undefined) ?? book.range_completed_on ?? undefined;
   return { started, ended };
 }
 
@@ -468,10 +471,11 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
     const { id } = pendingRecord.current;
     inFlight.current = (async () => {
       try {
-        await save("records", {
+        const result = await save<RecordSaveResult>("records", {
           id: correction?.id ?? id, book: book.id, edit: !!correction, lastPage: lastPage || null,
           readingSchedule: { startedOn, endedOn },
         });
+        if (result?.furnitureReward) toast.success(`${result.furnitureReward.name} 받았어요.`);
         pendingRecord.current = undefined;
         setStoryPage(null);
         return true;
@@ -541,7 +545,6 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
         onChange={(event) => setPage(String(Math.min(maximumPage, Math.max(minimumPage, event.target.valueAsNumber))))} />}
       <span>{progressPage} / <BookTotalPages key={book.id} book={book} inline disabled={disabled} /></span>
     </div>}
-    {draft && dateFields}
     <div className="bk-story-page-fields">
       <label htmlFor={inputId}>페이지 <span className="sr-only">마지막으로 읽은 쪽</span></label>
       <div className="bk-story-page-controls">
@@ -559,16 +562,18 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
             setSaveFailed(false);
             setPage(String(Math.max(minimumPage - 1, stepBase) + 1));
           }}>+</button>
-        {totalPages !== null && maximumPage === totalPages && !book.manually_completed_on && <button className="bk-chip bk-story-complete" type="button"
-          aria-pressed={entered === book.total_pages} disabled={disabled || !validDates} onClick={() => {
-            setPage(String(totalPages));
-            if (!draft && (book.current_page !== book.total_pages || changedDates)) void submit(totalPages);
-          }}>완독</button>}
-        {!draft && (totalPages === null || book.manually_completed_on) && <button className="bk-chip bk-story-complete" type="button"
-          aria-pressed={!!book.manually_completed_on} disabled={disabled} onClick={async () => {
+        {!draft && <button className="bk-chip bk-story-complete" type="button"
+          aria-pressed={totalPages === null ? !!book.manually_completed_on : (book.range_pages ?? 0) >= totalPages}
+          disabled={disabled || (totalPages !== null && (book.range_pages ?? 0) >= totalPages)}
+          onClick={async () => {
             setSaving(true);
             try {
-              await save("books/completion", { book: book.id, completed: !book.manually_completed_on });
+              if (totalPages !== null) {
+                const result = await save<RecordSaveResult>("records", { id: crypto.randomUUID(), book: book.id, completeBook: true });
+                if (result?.furnitureReward) toast.success(`${result.furnitureReward.name} 받았어요.`);
+              } else {
+                await save("books/completion", { book: book.id, completed: !book.manually_completed_on });
+              }
             } catch (cause) {
               toast.error(cause instanceof RequestError && cause.details.code === "API_NOT_FOUND"
                 ? "완독 기능을 사용하려면 서버 업데이트가 필요해요."
@@ -576,10 +581,10 @@ export function StoryPageEntry({ book, started, ended, latestPageRecord, minimum
             } finally {
               setSaving(false);
             }
-          }}>{book.manually_completed_on ? "완독 취소" : "완독"}</button>}
+          }}>{totalPages === null && book.manually_completed_on ? "완독 취소" : "완독"}</button>}
       </div>
     </div>
-    {!draft && dateFields}
+    {dateFields}
     {calendar && <StoryCalendar label={calendar === "start" ? "시작일" : "종료일"}
       value={calendar === "start" ? startedOn : endedOn} min={calendar === "end" ? startedOn : undefined}
       onClose={() => setCalendar(undefined)} onSelect={(day) => {
@@ -892,7 +897,8 @@ export function BookDetail() {
       }
     }
     for (const item of data.books) {
-      if (item.manually_completed_on) completionDays.set(item.id, item.manually_completed_on);
+      const completion = item.manually_completed_on ?? completionDays.get(item.id) ?? item.range_completed_on;
+      if (completion) completionDays.set(item.id, completion);
     }
     completionDays.set(id, finished);
     const completedThisYear = [...completionDays].filter(([, day]) => day.startsWith(year));

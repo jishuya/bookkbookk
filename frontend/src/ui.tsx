@@ -17,8 +17,8 @@ export function Button({ variant = "primary", loading = false, children, disable
 }
 
 export function BackButton({ onClick, disabled }: Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "disabled">) {
-  return <button type="button" className="bk-back-button" onClick={onClick} disabled={disabled}>
-    <span className="bk-back-arrow" aria-hidden="true" /> 뒤로
+  return <button type="button" className="bk-back-button" aria-label="뒤로" onClick={onClick} disabled={disabled}>
+    <span className="bk-back-arrow" aria-hidden="true" />
   </button>;
 }
 

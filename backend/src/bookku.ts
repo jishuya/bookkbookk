@@ -83,15 +83,46 @@ const recordPhotoIds = `array_remove(ARRAY[r.photo_id], NULL) || ARRAY(
 const growthTargets = [[0, 0], [3, 1], [7, 3], [15, 6], [30, 12], [60, 24]];
 const hasReflection = "(text <> '' OR quote <> '' OR drawing_id IS NOT NULL OR photo_id IS NOT NULL)";
 const readingDay = "(created_at AT TIME ZONE 'Asia/Seoul')::date";
+const recordDay = `COALESCE(read_on, ${readingDay})`;
+const todayInSeoul = "(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul')::date";
 
 async function growth(db: Queryable, owner: string, readDays: number) {
   const { rows: [row] } = await db.query(`SELECT
-    (SELECT count(DISTINCT ${readingDay})::int FROM reading_records
+    (SELECT count(DISTINCT ${recordDay})::int FROM reading_records
       WHERE user_id = $1 AND ${hasReflection}) AS "reflectionDays",
     COALESCE((SELECT stage FROM reading_growth WHERE user_id = $1), 0) AS stage`, [owner]);
   const stage = growthTargets.reduce((highest, [read, reflect], index) =>
     readDays >= read && row.reflectionDays >= reflect ? Math.max(highest, index) : highest, row.stage);
   return { stage, reflectionDays: row.reflectionDays };
+}
+
+async function advanceFurnitureCollection(db: PoolClient, owner: string, day: string, earnedDays: number, steps: number) {
+  if (earnedDays < 10 || steps === 0) return undefined;
+
+  const { rows: [progress] } = await db.query(`SELECT next_position, steps, credited_steps,
+    activity_day = $2::date AS same_day, awarded_on >= $2::date AS already_awarded
+    FROM furniture_concept_progress WHERE user_id = $1`, [owner, day]);
+  if (progress?.already_awarded) return undefined;
+
+  const position = progress?.next_position ?? 1;
+  const { rows: [item] } = await db.query<{ id: string; name: string }>(`SELECT f.id, f.name
+    FROM furniture_concept_items c JOIN furniture f ON f.id = c.item_id WHERE c.position = $1`, [position]);
+  if (!item) return undefined;
+
+  const creditedSteps = progress?.same_day ? progress.credited_steps : 0;
+  if (progress && steps <= creditedSteps) return undefined;
+  const total = (progress?.steps ?? 0) + steps - creditedSteps;
+  if (progress && total < 3) {
+    await db.query(`UPDATE furniture_concept_progress SET steps = $2, activity_day = $3, credited_steps = $4
+      WHERE user_id = $1`, [owner, total, day, steps]);
+    return undefined;
+  }
+
+  await db.query(`INSERT INTO inventory (user_id, item_id, paid) VALUES ($1, $2, 0) ON CONFLICT DO NOTHING`, [owner, item.id]);
+  await db.query(`INSERT INTO furniture_concept_progress (user_id, next_position, awarded_on) VALUES ($1, $2, $3)
+    ON CONFLICT (user_id) DO UPDATE SET next_position = excluded.next_position, awarded_on = excluded.awarded_on,
+      steps = 0, activity_day = NULL, credited_steps = 0`, [owner, position + 1, day]);
+  return item;
 }
 
 async function balance(db: Queryable, owner: string) {
@@ -123,17 +154,28 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
       const books = await client.query(`SELECT b.id, title, author, publisher, total_pages, cover_id, cover_url, isbn, favorite, featured_slot, featured_reason, created_at,
-        reading_started_on::text, reading_ended_on::text, manually_completed_on::text, story_recommendation, story_ribbon, rating,
-        COALESCE((SELECT max(last_page) FROM reading_records WHERE book_id = b.id), 0)::int AS current_page
-        FROM books b WHERE user_id = $1 ORDER BY created_at DESC, id`, [owner]);
-      const records = await client.query(`SELECT r.id, r.book_id, (r.created_at AT TIME ZONE 'Asia/Seoul')::date::text AS day, r.last_page, r.reflection_page, r.text, r.quote, r.mood, r.drawing_id, r.photo_id, ${recordPhotoIds} AS photo_ids,
-        COALESCE(p.pages_read, 0)::int AS pages_read FROM reading_records r
+        reading_started_on::text, reading_ended_on::text, manually_completed_on::text, story_recommendation, story_ribbon, rating, range_completed_on::text,
+        progress.legacy_page, progress.range_pages,
+        GREATEST(progress.legacy_page, progress.range_pages) AS current_page
+        FROM books b CROSS JOIN LATERAL (
+          SELECT COALESCE(max(last_page), 0)::int AS legacy_page,
+            COALESCE(reading_page_count(range_agg(page_ranges)), 0) AS range_pages
+          FROM reading_records WHERE book_id = b.id
+        ) progress WHERE b.user_id = $1 ORDER BY b.created_at DESC, b.id`, [owner]);
+      const records = await client.query(`SELECT r.id, r.book_id, ${recordDay}::text AS day, r.last_page, r.reflection_page, r.text, r.quote, r.mood, r.drawing_id, r.photo_id, ${recordPhotoIds} AS photo_ids,
+        COALESCE(p.pages_read, 0)::int AS pages_read,
+        ARRAY(SELECT ARRAY[lower(span), upper(span) - 1] FROM unnest(r.page_ranges) AS span) AS page_ranges
+        FROM reading_records r
         LEFT JOIN reading_record_progress p ON p.id = r.id WHERE r.user_id = $1 ORDER BY r.created_at DESC, r.id DESC`, [owner]);
-      const furniture = await client.query(`SELECT f.*, (f.id = ANY($2::text[]) OR i.item_id IS NOT NULL) AS owned
-        FROM furniture f LEFT JOIN inventory i ON i.item_id = f.id AND i.user_id = $1 ORDER BY price, id`, [owner, defaultFurnitureIds]);
+      const furniture = await client.query(`SELECT f.*, c.concept AS collection, c.position AS collection_position, (f.id = ANY($2::text[]) OR i.item_id IS NOT NULL) AS owned
+        FROM furniture f LEFT JOIN inventory i ON i.item_id = f.id AND i.user_id = $1
+        LEFT JOIN furniture_concept_items c ON c.item_id = f.id ORDER BY price, id`, [owner, defaultFurnitureIds]);
       const room = await client.query("SELECT category, item_id, x, y, visible, scale FROM room WHERE user_id = $1", [owner]);
       const rewards = await balance(client, owner);
       const readingGrowth = await growth(client, owner, rewards.earnedDays);
+      const { rows: [collection] } = await client.query(`SELECT next_position AS "nextPosition", steps,
+        awarded_on = ${todayInSeoul} AS "awardedToday" FROM furniture_concept_progress WHERE user_id = $1`, [owner]);
+
       const { rows: coinHistory } = await client.query(`SELECT day::text, 'attendance' AS kind, coins
         FROM attendance_rewards WHERE user_id = $1
         UNION ALL SELECT day::text, kind, coins FROM reading_coin_rewards WHERE user_id = $1
@@ -147,7 +189,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
         roomHidden: room.rows.filter(({ visible }) => !visible).map(({ category }) => category),
         roomPositions: Object.fromEntries(room.rows.map(({ category, x, y, scale }) =>
           [category, { x, y, ...(scale === 1 ? {} : { scale }) }])),
-        attendanceDays: attendance.rows.map(({ day }) => day), growth: readingGrowth, coinHistory, ...rewards });
+        attendanceDays: attendance.rows.map(({ day }) => day), growth: readingGrowth, collection, coinHistory, ...rewards });
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
@@ -205,12 +247,15 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const owner = response.locals.user.id;
     await transaction(pool, owner, async (db) => {
       const { rows: [ownedBook] } = await db.query(`SELECT total_pages,
-        (SELECT GREATEST(max(last_page), max(reflection_page)) FROM reading_records WHERE book_id = $1) AS recorded_page
+        (SELECT GREATEST(max(last_page), max(reflection_page), max(upper(range_merge(page_ranges)) - 1)) FROM reading_records WHERE book_id = $1) AS recorded_page
         FROM books WHERE id = $1 AND user_id = $2`, [book, owner]);
       if (!ownedBook) missing();
       if (ownedBook.total_pages === pages) return;
       if (pages < (ownedBook.recorded_page ?? 0)) invalid("이미 기록한 쪽수 이상을 입력해 주세요.");
-      await db.query("UPDATE books SET total_pages = $2 WHERE id = $1", [book, pages]);
+      await db.query(`UPDATE books SET total_pages = $2, range_completed_on = (
+        SELECT max(read_on) FILTER (WHERE page_ranges <> '{}') FROM reading_records WHERE book_id = $1
+        HAVING range_agg(page_ranges) @> int4range(1, $2 + 1)
+      ) WHERE id = $1`, [book, pages]);
     });
     response.status(204).end();
   });
@@ -223,7 +268,7 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
       SET manually_completed_on = CASE WHEN $3 THEN
         COALESCE(manually_completed_on, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Seoul')::date)
         ELSE NULL END
-      WHERE id = $1 AND user_id = $2 AND (total_pages IS NULL OR NOT $3)`, [book, response.locals.user.id, completed]);
+      WHERE id = $1 AND user_id = $2`, [book, response.locals.user.id, completed]);
     if (!result.rowCount) missing();
     response.status(204).end();
   });
@@ -251,11 +296,15 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const record = id(request.body?.id);
     const book = id(request.body?.book);
     const edit = request.body?.edit === true;
+    const completeBook = request.body?.completeBook === true;
     const photosInput: unknown = request.body?.photos;
     if (photosInput !== undefined && (!Array.isArray(photosInput) || photosInput.length > maximumRecordPhotos ||
       photosInput.some((photo) => typeof photo !== "string" || !photo))) {
       invalid("한 기록에 사진을 최대 5장까지 첨부할 수 있어요.");
     }
+    const rangeInput: unknown = request.body?.pageRanges;
+    if (rangeInput !== undefined && (!Array.isArray(rangeInput) || rangeInput.length > 50_000)) invalid("읽은 쪽 범위를 확인해 주세요.");
+    const readOnInput = request.body?.readOn === undefined ? null : readingDate(request.body.readOn);
     const schedule = request.body?.readingSchedule;
     const started = schedule === undefined ? null : readingDate(schedule?.startedOn);
     const ended = schedule === undefined ? null : readingDate(schedule?.endedOn);
@@ -265,21 +314,40 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const moodInput = request.body?.mood === undefined ? undefined : string(request.body.mood ?? "", 10);
     if (moodInput !== undefined && !moods.includes(moodInput)) invalid("감정 스티커를 확인해 주세요.");
     const result = await transaction(pool, owner, async (db) => {
-      const { rows: [existing] } = await db.query(`SELECT r.*, ${recordPhotoIds} AS photo_ids FROM reading_records r WHERE id = $1 AND user_id = $2 AND book_id = $3`, [record, owner, book]);
+      const { rows: [existing] } = await db.query(`SELECT r.*, read_on::text AS read_on_text, ${recordPhotoIds} AS photo_ids FROM reading_records r WHERE id = $1 AND user_id = $2 AND book_id = $3`, [record, owner, book]);
       if (edit && !existing) missing();
       if (!edit && existing) return { rewards: [], ...(await balance(db, owner)) };
       const savedReflection = schedule === undefined ? undefined : existing;
       const note = noteInput ?? savedReflection?.text ?? "";
       const mood = moodInput ?? savedReflection?.mood ?? "";
-      const { rows: [ownedBook] } = await db.query(`SELECT total_pages, isbn,
+      const { rows: [ownedBook] } = await db.query(`SELECT total_pages, isbn, range_completed_on,
         COALESCE((SELECT max(last_page) FROM reading_records WHERE book_id = $1), 0) AS current_page
         FROM books WHERE id = $1 AND user_id = $2`, [book, owner]);
       if (!ownedBook) missing();
       const maximumPage = ownedBook.total_pages ?? 100000;
+      const { rows: [{ today }] } = await db.query(`SELECT ${todayInSeoul}::text AS today`);
+      const readOn = completeBook ? today : readOnInput ?? existing?.read_on_text ?? null;
+      if (readOn && readOn > today) invalid("읽은 날은 오늘보다 늦을 수 없어요.");
+      let pageRanges = Array.isArray(rangeInput) ? `{${rangeInput.map((span: unknown) => {
+        if (!Array.isArray(span) || span.length !== 2) invalid("읽은 쪽 범위를 확인해 주세요.");
+        const first = integer(span[0], 1, maximumPage);
+        const last = integer(span[1], first, maximumPage);
+        return `[${first},${last + 1})`;
+      }).join(",")}}` : existing?.page_ranges ?? "{}";
+      if (completeBook) {
+        if (edit || ownedBook.total_pages === null) invalid("전체 쪽수를 확인해 주세요.");
+        const { rows: [{ missingRanges }] } = await db.query(`SELECT
+          (int4multirange(int4range(1, $2 + 1)) - COALESCE(range_agg(page_ranges), '{}'::int4multirange))::text AS "missingRanges"
+          FROM reading_records WHERE book_id = $1`, [book, ownedBook.total_pages]);
+        if (missingRanges === "{}") return { rewards: [], ...(await balance(db, owner)) };
+        pageRanges = missingRanges;
+      }
+      const hasPageRanges = pageRanges !== "{}";
+      if (hasPageRanges && !readOn) invalid("읽은 날을 입력해 주세요.");
       const hasReflectionPageInput = request.body?.reflectionPage !== undefined;
       const reflectionPage = !hasReflectionPageInput ? existing?.reflection_page ?? null
         : request.body.reflectionPage == null ? null : integer(request.body.reflectionPage, 1, maximumPage);
-      let lastPage = hasReflectionPageInput
+      let lastPage = hasPageRanges ? null : rangeInput !== undefined ? existing?.last_page ?? null : hasReflectionPageInput
         ? existing?.last_page ?? (edit || reflectionPage === null || reflectionPage <= ownedBook.current_page ? null : reflectionPage)
         : request.body?.lastPage == null ? null : integer(request.body.lastPage, 1, maximumPage);
       const correctingCompletion = !edit && lastPage !== null &&
@@ -292,14 +360,14 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
           FROM reading_records WHERE book_id = $1 AND id <> $2`, [book, record, edit, correctingCompletion, ownedBook.total_pages]);
         if (lastPage < (bounds.previous ?? 1) || lastPage > (bounds.following ?? maximumPage)) invalid("앞뒤 기록 사이의 쪽수를 입력해 주세요.");
       }
-      const newlyCompleted = lastPage !== null && lastPage === ownedBook.total_pages && ownedBook.current_page < ownedBook.total_pages;
+      const reachedLegacyEnd = lastPage !== null && lastPage === ownedBook.total_pages && ownedBook.current_page < ownedBook.total_pages;
       if (started && ended) {
         await db.query("UPDATE books SET reading_started_on = $2, reading_ended_on = $3 WHERE id = $1", [book, started, ended]);
         if (!edit && (lastPage ?? 0) === ownedBook.current_page && !note && !quote && !mood &&
           request.body?.drawing == null && request.body?.photo == null && !photosInput?.length) {
           return { rewards: [], ...(await balance(db, owner)) };
         }
-      } else if (newlyCompleted) {
+      } else if (reachedLegacyEnd) {
         await db.query("UPDATE books SET reading_ended_on = NULL WHERE id = $1 AND reading_ended_on IS NOT NULL", [book]);
       }
       const drawing = request.body?.drawing === undefined ? existing?.drawing_id ?? null : await attach(db, owner, request.body.drawing);
@@ -327,14 +395,14 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
         if (!hasContent) return { rewards: [], ...(await balance(db, owner)) };
         lastPage = null;
       }
-      if (lastPage === null && !hasContent) invalid("쪽수나 감상을 남겨 주세요.");
+      if (lastPage === null && !hasPageRanges && !hasContent) invalid("쪽수나 감상을 남겨 주세요.");
       const savedReflectionPage = hasContent ? reflectionPage : null;
       if (existing) {
-        await db.query("UPDATE reading_records SET last_page = $2, text = $3, mood = $4, drawing_id = $5, photo_id = $6, quote = $7, reflection_page = $8 WHERE id = $1",
-          [record, lastPage, note, mood, drawing, photo, savedQuote, savedReflectionPage]);
+        await db.query("UPDATE reading_records SET last_page = $2, text = $3, mood = $4, drawing_id = $5, photo_id = $6, quote = $7, reflection_page = $8, read_on = $9, page_ranges = $10 WHERE id = $1",
+          [record, lastPage, note, mood, drawing, photo, savedQuote, savedReflectionPage, readOn, pageRanges]);
       } else {
-        await db.query("INSERT INTO reading_records (id, user_id, book_id, last_page, text, mood, drawing_id, photo_id, quote, reflection_page) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-          [record, owner, book, lastPage, note, mood, drawing, photo, savedQuote, savedReflectionPage]);
+        await db.query("INSERT INTO reading_records (id, user_id, book_id, last_page, text, mood, drawing_id, photo_id, quote, reflection_page, read_on, page_ranges) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+          [record, owner, book, lastPage, note, mood, drawing, photo, savedQuote, savedReflectionPage, readOn, pageRanges]);
       }
       if (photos !== previousPhotos) {
         await db.query("DELETE FROM reading_record_photos WHERE record_id = $1", [record]);
@@ -349,47 +417,78 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
         const removed = [existing.drawing_id, ...previousPhotos].filter((image) => image && image !== drawing && !photos.includes(image));
         if (removed.length) await db.query("DELETE FROM images WHERE user_id = $1 AND id = ANY($2::uuid[])", [owner, removed]);
       }
-      const { rows: [{ day, current, enabledAt }] } = await db.query(`SELECT ${readingDay}::text AS day,
-        ${readingDay} = (clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date AS current,
+      const { rows: [{ day, current, enabledAt }] } = await db.query(`SELECT ${recordDay}::text AS day,
+        ${recordDay} = ${todayInSeoul} AND ${readingDay} = ${todayInSeoul} AS current,
         (SELECT applied_at FROM schema_migrations WHERE name = '0021_reading_rewards.sql') AS "enabledAt"
         FROM reading_records WHERE id = $1`, [record]);
+      let creditedPages = 0;
+      if (hasPageRanges && current) {
+        const { rows: [credit] } = await db.query<{ pages: number }>(`UPDATE reading_records SET
+          range_reward_pages = range_reward_pages + credit.pages
+          FROM (SELECT reading_page_count($2::int4multirange - recorded_page_ranges) AS pages
+            FROM books WHERE id = $3) credit
+          WHERE reading_records.id = $1 RETURNING credit.pages`, [record, pageRanges, book]);
+        creditedPages = credit.pages;
+      }
+      let newlyCompleted = false;
+      if (hasPageRanges || (existing && existing.page_ranges !== "{}")) {
+        const { rows: [coverage] } = await db.query(`UPDATE books b SET
+          recorded_page_ranges = b.recorded_page_ranges + $2::int4multirange,
+          range_completed_on = CASE WHEN b.total_pages IS NOT NULL
+              AND progress.covered @> int4range(1, b.total_pages + 1)
+            THEN COALESCE(b.range_completed_on, progress.last_read_on) END
+          FROM (SELECT range_agg(page_ranges) AS covered, max(read_on) FILTER (WHERE page_ranges <> '{}') AS last_read_on
+            FROM reading_records WHERE book_id = $1) progress
+          WHERE b.id = $1 RETURNING range_completed_on`, [book, pageRanges]);
+        newlyCompleted = Boolean(coverage.range_completed_on && !ownedBook.range_completed_on);
+        if (completeBook) await db.query("UPDATE books SET manually_completed_on = NULL WHERE id = $1", [book]);
+      }
       const rewards: { kind: string; coins: number }[] = [];
       const { rows: [attendance] } = await db.query<{ coins: number }>(`INSERT INTO attendance_rewards (user_id, day)
         SELECT $1, $2::date WHERE EXISTS (SELECT 1 FROM reading_record_progress
-          WHERE user_id = $1 AND day = $2::date AND pages_read > 0) AND $3
+          JOIN reading_records record USING (id)
+          WHERE reading_record_progress.user_id = $1 AND day = $2::date AND pages_read > 0 AND ${readingDay} = $2::date) AND $3
         ON CONFLICT DO NOTHING RETURNING coins`, [owner, day, current]);
       if (attendance) rewards.push({ kind: "attendance", coins: attendance.coins });
 
       if (current) {
-        const { rows } = await db.query(`WITH totals AS (
-          SELECT LEAST(4, COALESCE(sum(pages_read), 0)::int / 15) AS pages,
-            EXISTS (SELECT 1 FROM reading_records WHERE user_id = $1
-              AND ${readingDay} = $2::date AND created_at >= $5 AND ${hasReflection}) AS reflected
-          FROM reading_record_progress progress JOIN reading_records record USING (id)
-          WHERE progress.user_id = $1 AND progress.day = $2::date AND record.created_at >= $5
+        const { rows } = await db.query(`WITH daily_pages AS (
+          SELECT COALESCE(sum(coins), 0)::int AS paid FROM reading_coin_rewards
+          WHERE user_id = $1 AND day = $2::date AND kind = 'pages'
+        ), page_award AS (
+          SELECT paid, LEAST($6::int, GREATEST(0, 50 - paid)) AS coins FROM daily_pages
         )
         INSERT INTO reading_coin_rewards (user_id, day, kind, reward_key, coins)
-        SELECT $1, $2::date, kind, reward_key, coins FROM totals
-        CROSS JOIN LATERAL (
-          SELECT 'pages' AS kind, $2::text || ':' || step AS reward_key, 1 AS coins
-          FROM generate_series(1, totals.pages) AS step
-          UNION ALL SELECT 'reflection', $2::text, 3 WHERE totals.reflected
-          UNION ALL SELECT 'completion', $3::text, 7 WHERE $4 AND (
+        SELECT $1, $2::date, kind, reward_key, coins FROM (
+          SELECT 'pages' AS kind, $2::text || ':pages:' || (paid + coins) AS reward_key, coins
+          FROM page_award WHERE coins > 0
+          UNION ALL SELECT 'reflection', $2::text, 5 WHERE EXISTS (
+            SELECT 1 FROM reading_records WHERE user_id = $1
+              AND ${readingDay} = $2::date AND ${recordDay} = $2::date AND created_at >= $5 AND ${hasReflection}
+          )
+          UNION ALL SELECT 'completion', $3::text, 5 WHERE $4 AND (
             SELECT count(*) FROM reading_coin_rewards
             WHERE user_id = $1 AND day = $2::date AND kind = 'completion') < 2
         ) AS awards ON CONFLICT DO NOTHING RETURNING kind, coins`,
         [owner, day, ownedBook.isbn || book,
-          newlyCompleted && (!existing || existing.created_at >= enabledAt), enabledAt]);
+          newlyCompleted && (!existing || existing.created_at >= enabledAt), enabledAt, creditedPages]);
         rewards.push(...rows);
       }
       await db.query(`INSERT INTO inventory (user_id, item_id, paid)
         SELECT $1, id, 0 FROM furniture WHERE attendance_required > 0
         AND attendance_required <= (SELECT count(*) FROM attendance_rewards WHERE user_id = $1) ON CONFLICT DO NOTHING`, [owner]);
       const account = await balance(db, owner);
+      let furnitureReward;
+      if (current) {
+        const { rows: [{ steps }] } = await db.query<{ steps: number }>(`SELECT CASE WHEN ${hasReflection} THEN 3
+          WHEN progress.pages_read > 0 THEN 1 ELSE 0 END AS steps
+          FROM reading_records record LEFT JOIN reading_record_progress progress USING (id) WHERE record.id = $1`, [record]);
+        furnitureReward = await advanceFurnitureCollection(db, owner, day, account.earnedDays, steps);
+      }
       const { stage } = await growth(db, owner, account.earnedDays);
       await db.query(`INSERT INTO reading_growth (user_id, stage) VALUES ($1,$2)
         ON CONFLICT (user_id) DO UPDATE SET stage = GREATEST(reading_growth.stage, excluded.stage)`, [owner, Math.max(stage, previousStage)]);
-      return { rewards, ...account };
+      return { rewards, ...account, furnitureReward };
     });
     response.json(result);
   });
@@ -400,11 +499,11 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
     const book = id(request.body?.book);
     await transaction(pool, owner, async (db) => {
       const { rows: [existing] } = await db.query(
-        `SELECT last_page, drawing_id, ${recordPhotoIds} AS photo_ids FROM reading_records r WHERE id = $1 AND user_id = $2 AND book_id = $3`,
+        `SELECT last_page, page_ranges, drawing_id, ${recordPhotoIds} AS photo_ids FROM reading_records r WHERE id = $1 AND user_id = $2 AND book_id = $3`,
         [record, owner, book],
       );
       if (!existing) missing();
-      if (existing.last_page === null) {
+      if (existing.last_page === null && existing.page_ranges === "{}") {
         await db.query("DELETE FROM reading_records WHERE id = $1", [record]);
       } else {
         await db.query(`UPDATE reading_records SET text = '', quote = '', mood = '', drawing_id = NULL, photo_id = NULL, reflection_page = NULL
@@ -508,7 +607,9 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
       const categories = new Set<string>();
       for (const change of changes) {
         const item = string(change?.item, 60, true);
-        const { rows: [entry] } = await db.query(`SELECT f.*, EXISTS (SELECT 1 FROM inventory WHERE user_id = $1 AND item_id = f.id) AS owned
+        const { rows: [entry] } = await db.query(`SELECT f.*,
+          EXISTS (SELECT 1 FROM inventory WHERE user_id = $1 AND item_id = f.id) AS owned,
+          EXISTS (SELECT 1 FROM furniture_concept_items WHERE item_id = f.id) AS collection_item
           FROM furniture f WHERE id = $2`, [owner, item]);
         if (!entry) missing();
         const owned = entry.owned || defaultFurnitureIds.includes(item);
@@ -536,10 +637,11 @@ export function createBookkuRouter(pool: Pool, auth: AuthConfig) {
             x = COALESCE($4, room.x), y = COALESCE($5, room.y), scale = COALESCE($7, room.scale)`,
           [owner, entry.category, item, position?.x ?? null, position?.y ?? null, visible ?? true, scale ?? null]);
         } else if (!owned) {
+          if (entry.collection_item) throw new ApiError(409, "COLLECTION_REWARD", "컨셉 수집에서 받을 수 있는 가구예요.");
           if (entry.shop_archived || item === "ornament-none") throw new ApiError(409, "ITEM_ARCHIVED", "상점에서 판매가 종료된 가구예요.");
           if (entry.attendance_required) throw new ApiError(409, "ATTENDANCE_REQUIRED", "출석 보상으로 받을 수 있는 가구예요.");
           const missingCoins = entry.price - (await balance(db, owner)).coins;
-          if (missingCoins > 0) throw new ApiError(409, "INSUFFICIENT_COINS", `${missingCoins}코인이 더 필요해요.`);
+          if (missingCoins > 0) throw new ApiError(409, "INSUFFICIENT_COINS", `${missingCoins.toLocaleString("ko-KR")}코인이 더 필요해요.`);
           await db.query("INSERT INTO inventory (user_id, item_id, paid) VALUES ($1,$2,$3)", [owner, item, entry.price]);
         }
       }

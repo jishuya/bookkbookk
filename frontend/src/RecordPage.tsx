@@ -171,8 +171,7 @@ function Editor({ book, record, minimumPage, lastAllowedPage, mode }: {
   const legacyPage = book.legacy_page ?? book.current_page;
   const summaryPage = (book.range_pages || legacyPage).toLocaleString("ko-KR");
   const bookRecords = data.records.filter(({ book_id }) => book_id === book.id);
-  function getSuggestedStart(day: string) {
-    if (record) return "";
+  function getPreviousEnd(day: string) {
     let previousDay = "";
     let previousEnd = 0;
     for (const entry of bookRecords) {
@@ -182,9 +181,13 @@ function Editor({ book, record, minimumPage, lastAllowedPage, mode }: {
       previousEnd = entry.day === previousDay ? Math.max(previousEnd, end) : end;
       previousDay = entry.day;
     }
-    return previousEnd > 0 ? String(previousEnd) : "";
+    return previousEnd;
   }
-  const suggestedStart = getSuggestedStart(readOn);
+  function getSuggestedStart(previousEnd: number) {
+    return !record && previousEnd < maximumPage ? String(previousEnd + 1) : "";
+  }
+  const previousEnd = record ? 0 : getPreviousEnd(readOn);
+  const suggestedStart = getSuggestedStart(previousEnd);
   const savedRanges = bookRecords
     .flatMap(({ page_ranges }) => page_ranges ?? [])
     .sort(([first], [nextFirst]) => first - nextFirst);
@@ -250,12 +253,13 @@ function Editor({ book, record, minimumPage, lastAllowedPage, mode }: {
         </div>
         {showReadCalendar && <StoryCalendar label="읽은 날" value={readOn} max={today}
           onClose={() => setShowReadCalendar(false)} onSelect={(day) => {
-            const start = getSuggestedStart(day);
+            const start = record ? "" : getSuggestedStart(getPreviousEnd(day));
             setRanges((current) => current.map((span) => span.first === undefined && parsePage(span.last) < parsePage(start)
               ? { ...span, last: start } : span));
             setReadOn(day);
             setShowReadCalendar(false);
           }} />}
+        {previousEnd > 0 && <p className="bk-review-previous-end">지난 기록 {previousEnd.toLocaleString("ko-KR")}쪽까지</p>}
         <div className="bk-review-page-row">
           <span id="bk-review-range-label">읽은 쪽</span>
           <fieldset aria-labelledby="bk-review-range-label" disabled={saving}>

@@ -703,13 +703,15 @@ test("records disjoint ranges without changing a legacy completion", async ({ pa
   const readOn = page.getByRole("button", { name: /^읽은 날 / });
   const startPage = page.getByRole("textbox", { name: "1번 시작 쪽" });
   await expect(readOn).toHaveAccessibleName("읽은 날 2026-12-10");
-  await expect(startPage).toHaveValue("40");
+  await expect(page.getByText("지난 기록 40쪽까지")).toBeVisible();
+  await expect(startPage).toHaveValue("");
   await readOn.click();
   const calendar = page.getByRole("dialog", { name: "읽은 날 선택" });
   await calendar.getByRole("button", { name: "이전 달" }).click();
   await calendar.getByRole("button", { name: "2026-11-25" }).click();
   await expect(page.getByText("출석과 코인은 읽은 날에 저장한 기록에 지급돼요.")).toHaveCount(0);
-  await expect(startPage).toHaveValue("20");
+  await expect(page.getByText("지난 기록 20쪽까지")).toBeVisible();
+  await expect(startPage).toHaveValue("21");
   const endPage = page.getByRole("textbox", { name: "1번 끝 쪽" });
   await startPage.fill("12");
   await expect(endPage).toHaveValue("12");
@@ -739,6 +741,13 @@ test("records disjoint ranges without changing a legacy completion", async ({ pa
   const completionBody = (await completion).postDataJSON();
   expect(completionBody).toMatchObject({ book: "book", completeBook: true });
   expect(completionBody).not.toHaveProperty("lastPage");
+  await page.goto("/record/book");
+  await readOn.click();
+  await calendar.getByRole("button", { name: "이전 달" }).click();
+  await calendar.getByRole("button", { name: "2026-11-25" }).click();
+  await endPage.fill("25");
+  await page.getByRole("button", { name: "독서 기록 저장하기" }).click();
+  await expect.poll(() => savedRecord).toMatchObject({ readOn: "2026-11-25", pageRanges: [[21, 25]] });
 });
 
 test("opens a book picker modal and shows bottom navigation on the review page", async ({ page }) => {
@@ -815,6 +824,7 @@ test("opens a book picker modal and shows bottom navigation on the review page",
   await expect(page.locator(".bk-review-book-summary .bk-sample-cover img")).toBeVisible();
   await page.getByRole("button", { name: "생각노트" }).click();
   const pageField = page.getByLabel("1번 시작 쪽");
+  await expect(pageField).toHaveValue("1");
   const readOn = page.getByRole("button", { name: /^읽은 날 / });
   const dateBox = (await readOn.boundingBox())!;
   const inputBox = (await pageField.boundingBox())!;

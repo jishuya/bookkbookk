@@ -5,11 +5,11 @@ import { AuthPage, ProtectedPage } from "./AuthPages";
 import { EmailPage } from "./EmailPage";
 import { DeveloperMode } from "./DeveloperMode";
 import { BookkuLayout, ReadingData } from "./BookkuLayout";
-import { Bookshelf, BookDetail, NewBook, RecordEntry } from "./Books";
+import { Bookshelf, NewBook, RecordEntry } from "./Books";
 import { Cafe, Decorate } from "./Cafe";
 import { ConceptCollection } from "./ConceptCollection";
 import { Journal } from "./Journal";
-import { RecordPage } from "./RecordPage";
+import { BookStoryPage, RecordPage } from "./RecordPage";
 import { MyPage } from "./MyPage";
 
 const AssetSamples = import.meta.env.DEV ? lazy(() => import("./AssetSamples")) : null;
@@ -41,7 +41,7 @@ export function AppRoutes() {
         <Route element={<BookStoryBackground />}>
           <Route index element={null} />
           <Route path="/books" element={null} />
-          <Route path="/books/:id" element={<BookDetail />} />
+          <Route path="/books/:id" element={<BookStoryPage />} />
         </Route>
         <Route path="/books/new" element={<NewBook />} />
         <Route path="/record" element={<RecordEntry background={<Cafe />} />} />

@@ -135,6 +135,11 @@ export function isBookCompleted(book: Book) {
   return !!book.manually_completed_on || (book.total_pages !== null && book.current_page >= book.total_pages);
 }
 
+export function readingStatus(book: Book) {
+  if (isBookCompleted(book)) return "complete";
+  return book.current_page > 0 ? "reading" : "unstarted";
+}
+
 export function summarize(data: BookkuData) {
   const days = new Set(data.records.filter((record) => record.pages_read > 0).map((record) => record.day));
   const pages = data.records.reduce((sum, record) => sum + record.pages_read, 0);

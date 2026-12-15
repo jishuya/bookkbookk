@@ -11,7 +11,7 @@ import infoArt from "./assets/bookku/feedback/toast-info.webp";
 type Kind = "success" | "error" | "warning" | "info";
 type ToastOptions = { duration?: number; key?: string };
 type Toast = { id: number; kind: Kind; message: string; key: string };
-type Prompt = { title: string; message?: string; confirmText?: string; danger?: boolean; illustrationSrc?: string };
+type Prompt = { title: string; message?: string; confirmText?: string; cancelText?: string; danger?: boolean; illustrationSrc?: string };
 type Result = "confirmed" | "cancelled" | "dismissed";
 const illustrations = { alert: alertArt, confirm: confirmArt, success: successArt };
 const toastAppearance = {
@@ -151,7 +151,7 @@ export function FeedbackProvider({ children, maxToasts = 3, toastDuration = 4500
           illustration={<img className="feedback-modal-art" src={active.illustrationSrc ?? illustrations[active.kind]} alt="" />}
           onClose={() => finish("dismissed")}
           footer={<>
-            {active.kind === "confirm" && <Button className="feedback-modal-cancel" variant="secondary" autoFocus onClick={() => finish("cancelled")}>취소</Button>}
+            {active.kind === "confirm" && <Button className="feedback-modal-cancel" variant="secondary" autoFocus onClick={() => finish("cancelled")}>{active.cancelText ?? "취소"}</Button>}
             <Button variant={active.danger ? "danger" : "primary"} className="feedback-modal-confirm" autoFocus={active.kind !== "confirm"} onClick={() => finish("confirmed")}>{active.confirmText ?? "확인"}</Button>
           </>} />
       )}

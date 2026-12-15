@@ -419,6 +419,7 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.equal(data.books.find((item: { id: string }) => item.id === rangeBook).range_completed_on, null);
     const storedJump = data.records.find((item: { id: string }) => item.id === jump.id);
     assert.equal(storedJump.pages_read, 17);
+    assert.equal((await post("/bookku/books/total-pages", { book: rangeBook, pages: 109 }, renewed)).status, 400);
     assert.deepEqual(storedJump.page_ranges, [[50, 55], [100, 110]]);
     assert.equal(data.records.find((item: { id: string }) => item.id === pastRange.id).day, yesterday);
     const coinsBeforeManual = data.coins;
@@ -460,6 +461,78 @@ test("verified account, reading transactions, media isolation, furniture, and mi
     assert.deepEqual((await shortSave.json()).rewards, [{ kind: "completion", coins: 5 }]);
     const shortRecord = (await (await get("/bookku", renewed)).json()).records.find((entry: { book_id: string }) => entry.book_id === shortBook);
     assert.equal(shortRecord.pages_read, 23);
+    const reopen = { id: randomUUID(), book: shortBook, reopenAt: 23, pageRanges: [], readOn: today };
+    assert.equal((await post("/bookku/records", reopen, other)).status, 404);
+    assert.equal((await post("/bookku/records", { ...reopen, reopenAt: 22 }, renewed)).status, 400);
+    const reopened = await post("/bookku/records", reopen, renewed);
+    assert.equal(reopened.status, 200, reopened.ok ? undefined : await reopened.text());
+    const afterReopen = await (await get("/bookku", renewed)).json();
+    const reopenedShortBook = afterReopen.books.find((item: { id: string }) => item.id === shortBook);
+    assert.equal(reopenedShortBook.current_page, 22);
+    assert.equal(reopenedShortBook.range_completed_on, null);
+    const kept = afterReopen.records.find((item: { id: string }) => item.id === shortRecord.id);
+    assert.equal(kept.text, "두 번째 감상");
+    assert.deepEqual(kept.page_ranges, [[1, 22]]);
+    const finishAgain = await post("/bookku/records", { id: randomUUID(), book: shortBook, completeBook: true }, renewed);
+    assert.deepEqual((await finishAgain.json()).rewards, []);
+    assert.equal((await post("/bookku/records", { ...reopen, id: randomUUID() }, renewed)).status, 200);
+
+    const mixedBook = randomUUID();
+    assert.equal((await post("/bookku/books", { id: mixedBook, title: "이어 읽기", pages: 100 }, renewed)).status, 201);
+    const cumulative = { id: randomUUID(), book: mixedBook, lastPage: 20 };
+    const overlap = { id: randomUUID(), book: mixedBook, readOn: today, pageRanges: [[15, 30]] };
+    const remaining = { id: randomUUID(), book: mixedBook, completeBook: true };
+    for (const entry of [cumulative, overlap]) {
+      assert.equal((await post("/bookku/records", entry, renewed)).status, 200);
+    }
+    const mixedProgress = async () => {
+      const result = await (await get("/bookku", renewed)).json();
+      const item = result.books.find((entry: { id: string }) => entry.id === mixedBook);
+      const pages = (id: string) => result.records.find((entry: { id: string }) => entry.id === id);
+      return { item, pages };
+    };
+    const combined = await mixedProgress();
+    assert.equal(combined.item.current_page, 30);
+    assert.equal(combined.pages(cumulative.id).pages_read, 20);
+    assert.equal(combined.pages(overlap.id).pages_read, 10);
+    const { rows: [credited] } = await pool.query("SELECT range_reward_pages FROM reading_records WHERE id = $1", [overlap.id]);
+    assert.equal(credited.range_reward_pages, 10);
+    const reread = { id: randomUUID(), book: mixedBook, readOn: today, pageRanges: [[6, 15]] };
+    const rereadSave = await post("/bookku/records", reread, renewed);
+    assert.equal(rereadSave.status, 200);
+    assert.deepEqual((await rereadSave.json()).rewards, []);
+    const afterReread = await mixedProgress();
+    assert.equal(afterReread.item.current_page, 30);
+    assert.equal(afterReread.pages(reread.id).pages_read, 0);
+    assert.deepEqual(afterReread.pages(reread.id).page_ranges, [[6, 15]]);
+    assert.equal((await post("/bookku/records", remaining, renewed)).status, 200);
+    const finishedMixed = await mixedProgress();
+    assert.equal(finishedMixed.item.current_page, 100);
+    assert.equal(finishedMixed.item.range_completed_on, today);
+    assert.deepEqual(finishedMixed.pages(remaining.id).page_ranges, [[31, 100]]);
+    assert.equal((await post("/bookku/records", { ...overlap, edit: true, readOn: yesterday }, renewed)).status, 200);
+    const backdated = await mixedProgress();
+    assert.equal(backdated.pages(overlap.id).pages_read, 16);
+    assert.equal(backdated.pages(cumulative.id).pages_read, 14);
+    assert.equal(backdated.pages(remaining.id).pages_read, 70);
+    assert.equal((await post("/bookku/records", { ...overlap, edit: true, pageRanges: [[15, 25]] }, renewed)).status, 200);
+    const shortened = await mixedProgress();
+    assert.equal(shortened.item.current_page, 95);
+    assert.equal(shortened.item.range_completed_on, null);
+    assert.equal((await post("/bookku/records", { id: randomUUID(), book: mixedBook, readOn: today,
+      pageRanges: [[20, 35]] }, renewed)).status, 200);
+    const restored = await mixedProgress();
+    assert.equal(restored.item.current_page, 100);
+    assert.equal(restored.item.range_completed_on, today);
+    assert.equal(restored.pages(remaining.id).pages_read, 70);
+
+    const deleteRange = { book: mixedBook, id: remaining.id };
+    assert.equal((await post("/bookku/records/remove", deleteRange, other)).status, 404);
+    assert.equal((await post("/bookku/records/remove", deleteRange, renewed)).status, 204);
+    const afterRangeRemoval = await mixedProgress();
+    assert.equal(afterRangeRemoval.item.current_page, 35);
+    assert.equal(afterRangeRemoval.item.range_completed_on, null);
+    assert.equal((await post("/bookku/records/remove", deleteRange, renewed)).status, 404);
 
     const collectionBook = randomUUID();
     assert.equal((await post("/bookku/books", { id: collectionBook, title: "컨셉 기록", pages: 100 }, other)).status, 201);

@@ -239,7 +239,9 @@ export function useLibraryBookDetails(isbn: string | null, showAlternateCover = 
     return () => controller.abort();
   }, [isbn, onPages, showAlternateCover]);
   const current = result?.isbn === isbn ? result : undefined;
-  return { isbn, showAlternateCover, details: current?.details, failed: current?.failed };
+  const description = current?.details?.description?.trim();
+  return { isbn, showAlternateCover, details: current?.details, failed: current?.failed,
+    introduction: description && decodeBookDescription(description) };
 }
 
 type LibraryRegistration = { coverUrl: string | null; publicationYear: string | null; coverActions: (hasCover: boolean) => ReactNode };
@@ -254,7 +256,18 @@ export function LibraryBookDetails({ isbn, showAlternateCover, registration, onP
   return <LibraryBookDetailsContent {...library} registration={registration} />;
 }
 
-export function LibraryBookDetailsContent({ isbn, showAlternateCover, details, failed, publisher, registration }:
+export function BookIntroduction({ description }: { description: string }) {
+  return <details className="bk-book-introduction">
+    <summary className="bk-story-book-info-row">
+      <span className="bk-story-date-label">책 소개</span>
+      <span className="bk-story-book-info-box">
+        <span className="bk-story-introduction-text">{description}</span>
+      </span>
+    </summary>
+  </details>;
+}
+
+export function LibraryBookDetailsContent({ isbn, showAlternateCover, details, failed, introduction, publisher, registration }:
   ReturnType<typeof useLibraryBookDetails> & { publisher?: string | null; registration?: LibraryRegistration }) {
 
   const publicationDate = details?.publicationDate || registration?.publicationYear;
@@ -267,20 +280,10 @@ export function LibraryBookDetailsContent({ isbn, showAlternateCover, details, f
   const cover = coverUrl && <img key={coverUrl} className="bk-preview-image" src={coverUrl}
     alt={registration?.coverUrl ? "책 표지 미리보기" : "예스24 책 표지"} referrerPolicy="no-referrer"
     onError={(event) => { event.currentTarget.hidden = true; }} />;
-  const introduction = details?.description && decodeBookDescription(details.description);
-  const description = introduction && (registration
-    ? <div className="bk-book-introduction">
-      <p>{introduction}</p>
-      <small>출처 · 도서관 정보나루</small>
-    </div>
-    : <details className="bk-book-introduction">
-      <summary className="bk-story-book-info-row">
-        <span className="bk-story-date-label">책 소개</span>
-        <span className="bk-story-book-info-box">
-          <span className="bk-story-introduction-text">{introduction}</span>
-        </span>
-      </summary>
-    </details>);
+  const description = registration && introduction && <div className="bk-book-introduction">
+    <p>{introduction}</p>
+    <small>출처 · 도서관 정보나루</small>
+  </div>;
 
   const coverCredit = product && alternateCover &&
     <a className="bk-registration-cover-credit" href={product.productUrl} target="_blank" rel="noreferrer"

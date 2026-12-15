@@ -721,7 +721,6 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
   if (!shop) return <div className="bk-decorate-editor" style={roomArt(draftRoom, positions)}>
     <div className="bk-editor-preview">
       <h2 className="bk-editor-preview-heading">미리보기</h2>
-      <Link className="bk-chip bk-editor-collection" to="/decorate/collection">컨셉 수집</Link>
       <Link className="bk-chip bk-editor-shop" to="/decorate/shop">
         <img src={shopIcon} alt="" />
         상점
@@ -859,7 +858,7 @@ export function Decorate({ shop = false }: { shop?: boolean }) {
     <div className="bk-cafe-greeting bk-shop-greeting">
       <img className="bk-counter" src={counter} alt="" />
       <Link className="bk-shop-greeting-message" to="/decorate">
-        내 북카페 꾸미기로 GO!
+        내 북카페로!
       </Link>
       <span className="bk-coin"><img src={coinIcon} alt="보유 코인" /><strong>{data.coins.toLocaleString("ko-KR")}</strong></span>
     </div>

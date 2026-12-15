@@ -1,0 +1,72 @@
+<style>
+  #reading-page-map { display: grid; gap: calc(var(--font-size-base) * .65); max-width: 32rem; }
+  #reading-page-map .heading { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  #reading-page-map .pages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; }
+  #reading-page-map .page-mark {
+    display: block; margin-block-start: .25rem; block-size: .3rem;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--fill) var(--coverage), var(--muted) var(--coverage));
+  }
+  #reading-page-map .selection { min-block-size: 3em; }
+  @media (min-width: 500px) {
+    #reading-page-map .pages { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  }
+</style>
+<section id="reading-page-map" aria-labelledby="reading-page-map-title">
+  <div class="heading">
+    <h3 id="reading-page-map-title">쪽수 지도</h3>
+    <span class="tabular-nums" data-total></span>
+  </div>
+  <div class="pages" role="group" aria-label="10쪽 단위로 보기"></div>
+  <div class="selection" aria-live="polite">
+    <p data-selection></p>
+    <p class="text-small" data-detail></p>
+  </div>
+</section>
+<script>
+  (() => {
+    const root = document.getElementById("reading-page-map");
+    const totalPages = 200;
+    const ranges = [[1, 20], [71, 85], [156, 170]];
+    const tiles = root.querySelector(".pages");
+    const totalRead = ranges.reduce((sum, [first, last]) => sum + last - first + 1, 0);
+    root.querySelector("[data-total]").textContent = `${totalRead} / ${totalPages}쪽`;
+
+    function format(first, last) {
+      return first === last ? `${first}쪽` : `${first}–${last}쪽`;
+    }
+
+    for (let first = 1; first <= totalPages; first += 10) {
+      const last = Math.min(totalPages, first + 9);
+      const covered = ranges.map(([start, end]) => [Math.max(first, start), Math.min(last, end)])
+        .filter(([start, end]) => start <= end);
+      const count = covered.reduce((sum, [start, end]) => sum + end - start + 1, 0);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn";
+      button.setAttribute("aria-label", `${format(first, last)}, ${count}쪽 읽음`);
+      button.setAttribute("aria-pressed", "false");
+      const label = document.createElement("span");
+      label.textContent = last;
+      const mark = document.createElement("span");
+      mark.className = "page-mark";
+      mark.setAttribute("aria-hidden", "true");
+      mark.style.setProperty("--coverage", `${count / (last - first + 1) * 100}%`);
+      mark.style.setProperty("--fill", "var(--viz-series-1)");
+      const contents = document.createElement("span");
+      contents.append(label, mark);
+      button.append(contents);
+      tiles.append(button);
+
+      button.addEventListener("click", () => {
+        tiles.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-pressed", "true");
+        root.querySelector("[data-selection]").textContent = `${format(first, last)} · ${count}쪽 읽음`;
+        root.querySelector("[data-detail]").textContent = count
+          ? `읽은 구간 ${covered.map(([start, end]) => format(start, end)).join(", ")}`
+          : "읽은 기록 없음";
+      });
+      if (last === 90) button.click();
+    }
+  })();
+</script>

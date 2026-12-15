@@ -39,8 +39,6 @@
 }
 .bk-journal-sprout { width: 1.55rem; height: 1.55rem; margin-inline-end: .25rem; object-fit: contain; }
 
-.bk-journal-calendar header,
-.bk-journal-month-nav,
 .bk-journal-entries {
   min-width: 0;
   border: 1px solid var(--journal-border);
@@ -48,6 +46,8 @@
   background: var(--journal-paper);
   box-shadow: 0 3px 7px #80512912;
 }
+.bk-journal-calendar header,
+.bk-journal-month-nav,
 .bk-journal-entries-heading {
   display: flex;
   flex-wrap: wrap;

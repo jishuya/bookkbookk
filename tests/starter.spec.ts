@@ -178,15 +178,20 @@ test("account routes, cookie, and logout in two tabs", async ({ page, context })
   expect(session?.httpOnly).toBe(true);
   if (process.env.E2E_PRODUCTION === "1") expect(session?.secure).toBe(true);
   await page.reload();
-  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.getByLabel("이메일", { exact: true })).toHaveValue(email);
   const second = await context.newPage();
   await second.goto("/account");
-  await expect(second.getByText(email)).toBeVisible();
-  await page.getByLabel("표시 이름").fill("<b>예</b>");
-  await page.getByRole("button", { name: "이름 저장" }).click();
-  await expect(page.getByText("표시 이름을 저장했습니다.")).toBeVisible();
+  await expect(second.getByLabel("이메일", { exact: true })).toHaveValue(email);
+  await second.getByRole("button", { name: "닫기" }).click();
+  await page.bringToFront();
+  await page.getByRole("textbox", { name: "닉네임" }).fill("<b>예</b>");
+  await page.getByRole("button", { name: "변경하기" }).click();
+  await expect(page.getByText("닉네임을 변경했습니다.")).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
   await page.reload();
-  await expect(page.getByLabel("표시 이름")).toHaveValue("<b>예</b>");
+  await page.getByRole("button", { name: "프로필 수정" }).click();
+  await expect(page.getByRole("textbox", { name: "닉네임" })).toHaveValue("<b>예</b>");
+  await page.getByRole("button", { name: "닫기" }).click();
   if (process.env.E2E_PRODUCTION === "1") {
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const authCache = await page.evaluate(async () => {

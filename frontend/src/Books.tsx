@@ -11,7 +11,6 @@ import { homeIcons } from "./home-icons";
 import openBookIcon from "./assets/bookku/reading/icons/stat-icon-open-book.webp";
 import pencilIcon from "./assets/bookku/reading/icons/home-icon-pencil.webp";
 import journalIcon from "./assets/bookku/reading/icons/home-icon-journal.webp";
-import heartIcon from "./assets/bookku/reading/icons/heart.png";
 import trashIcon from "./assets/bookku/reading/icons/trash.png";
 
 const conceptCoverImages = import.meta.glob<string>("../../design/concepts/*/*-cover.{png,webp}", {
@@ -231,7 +230,7 @@ export function NewBook({ onClose, onSaved }: { onClose?: () => void; onSaved?: 
         <label><span className="overlay-subtitle">전체 쪽수 <small aria-hidden="true">(선택)</small></span><input ref={pagesInput} name="pages" type="number" inputMode="numeric" min={1} max={maximumBookPages} value={pages} onChange={(event) => { editedPages.current = true; setCheckingPages(false); setPages(event.target.value); }} /></label>
       </div>
       {hasSelectedBook && <>
-        <label><span className="overlay-subtitle">출판사 <small aria-hidden="true">(선택)</small></span><input name="publisher"
+        <label><span className="overlay-subtitle">출판사</span><input name="publisher"
           maxLength={150} value={publisher} onChange={(event) => setPublisher(event.target.value)} /></label>
         <input ref={coverInput} type="file" accept="image/*" hidden aria-label="책 표지 이미지" onChange={(event) => {
           const file = event.currentTarget.files?.[0];
@@ -256,12 +255,11 @@ export function NewBook({ onClose, onSaved }: { onClose?: () => void; onSaved?: 
     busy={busy} footer={submitButton}>{form}</Overlay> : form;
 }
 
-function RecordActions({ record, editUrl }: { record: Reading; editUrl: string }) {
+function RecordActions({ record, editUrl, fromBookStory = false }: { record: Reading; editUrl: string; fromBookStory?: boolean }) {
   const { save } = useBookku();
   const { askConfirm, toast } = useFeedback();
   const trigger = useRef<HTMLButtonElement>(null);
   const actionsId = useId();
-  const hasNote = record.mood || hasReflection(record);
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -270,20 +268,19 @@ function RecordActions({ record, editUrl }: { record: Reading; editUrl: string }
     trigger.current?.focus();
   }
 
-  async function removeRecord(noteOnly: boolean) {
+  async function removeRecord() {
     closeActions();
     const confirmed = await askConfirm({
-      title: noteOnly ? "독서감상을 삭제할까요?" : "이 독서 기록을 삭제할까요?",
-      message: noteOnly ? "감상과 첨부만 삭제되고 읽은 쪽수는 남아요."
-        : "이 기록의 쪽수와 감상, 첨부가 삭제돼요. 다른 기록과 책은 남아요.",
+      title: "이 독서 기록을 삭제할까요?",
+      message: "이 기록의 쪽수와 감상, 첨부가 삭제돼요. 다른 기록과 책은 남아요.",
       confirmText: "삭제",
       danger: true,
     });
     if (!confirmed) return;
     setDeleting(true);
     try {
-      await save(noteOnly ? "records/remove-reflection" : "records/remove", { id: record.id, book: record.book_id });
-      toast.success(noteOnly ? "독서감상을 삭제했어요." : "독서 기록을 삭제했어요.");
+      await save("records/remove", { id: record.id, book: record.book_id });
+      toast.success("독서 기록을 삭제했어요.");
     } catch (cause) {
       toast.error((cause as Error).message);
     } finally {
@@ -300,15 +297,13 @@ function RecordActions({ record, editUrl }: { record: Reading; editUrl: string }
       closeActions();
     }
   }}>
-    <button ref={trigger} type="button" className="bk-story-edit" aria-label={hasNote ? "감상 메뉴" : "기록 메뉴"}
+    <button ref={trigger} type="button" className="bk-story-edit" aria-label="기록 메뉴"
       aria-expanded={open} aria-controls={open ? actionsId : undefined} disabled={deleting} onClick={() => setOpen(!open)}>
       <span className="bk-story-edit-dots" aria-hidden="true">⋮</span>
     </button>
     {open && <div id={actionsId} className="bk-story-record-action-list">
-      <Link to={editUrl} state={{ fromBookStory: true }}>수정하기</Link>
-      {hasNote && (record.last_page != null || !!record.page_ranges?.length) &&
-        <button type="button" onClick={() => void removeRecord(true)}>감상만 삭제</button>}
-      <button type="button" onClick={() => void removeRecord(false)}>기록 삭제</button>
+      <Link to={editUrl} state={fromBookStory ? { fromBookStory: true } : undefined}>수정하기</Link>
+      <button type="button" onClick={() => void removeRecord()}>삭제하기</button>
     </div>}
   </div>;
 }
@@ -317,6 +312,7 @@ export function ReadingCard({ record, book, fromBookStory = false }: {
   record: Reading; book?: Book; fromBookStory?: boolean;
 }) {
   const [zoom, setZoom] = useState<{ source: string; label: string }>();
+  const [noteExpanded, setNoteExpanded] = useState(false);
   const photos = readingPhotoIds(record);
   const media: [string | null, string][] = [
     [record.drawing_id, "그림"],
@@ -337,19 +333,24 @@ export function ReadingCard({ record, book, fromBookStory = false }: {
     first === last ? `${first}쪽` : `${first}~${last}쪽`).join(", ");
   const pageLabel = rangeLabel || (record.reflection_page != null ? `${record.reflection_page}쪽 · 감상`
     : record.last_page !== null ? `(${record.last_page}쪽)` : "");
+  const storyLastPage = record.last_page ?? record.page_ranges?.at(-1)?.[1];
   const pages = pageLabel && <span className="bk-story-record-page">{pageLabel}</span>;
   const journalPageLabel = rangeLabel ? `${rangeLabel} 읽었어요` : record.last_page != null ? `${record.last_page.toLocaleString("ko-KR")}쪽까지 읽었어요`
     : record.reflection_page != null ? `${record.reflection_page.toLocaleString("ko-KR")}쪽에 남긴 감상` : "";
   const notes = <>
-    {record.text && <p className="bk-note">{record.text}</p>}
+    {record.text && <div className={`bk-story-note-wrap${noteExpanded ? " is-expanded" : ""}`}>
+      {fromBookStory ? <button type="button" className="bk-note bk-story-note-toggle"
+        aria-expanded={noteExpanded} onClick={() => setNoteExpanded(!noteExpanded)}>{record.text}</button>
+        : <p className="bk-note">{record.text}</p>}
+    </div>}
     {record.quote && <figure className="bk-reading-quote">
       <figcaption>인상 깊은 글귀</figcaption>
       <blockquote className="bk-note">{record.quote}</blockquote>
     </figure>}
   </>;
-  const emotion = moodImage && <div className="bk-journal-record-emotion">
-    <img className="bk-journal-record-mood" src={moodImage} alt="" />
-    <span>{record.mood}</span>
+  const emotion = moodImage && <div className={`bk-journal-record-emotion${fromBookStory ? " bk-story-mood-stamp" : ""}`}>
+    <img className="bk-journal-record-mood" src={moodImage} alt={fromBookStory ? record.mood : ""} />
+    {!fromBookStory && <span>{record.mood}</span>}
   </div>;
   const attachments = slides.length > 0 && <MediaCarousel trackClassName="bk-story-attachments"
     key={slides.map(({ label }) => label).join(",")} slides={slides} />;
@@ -357,20 +358,22 @@ export function ReadingCard({ record, book, fromBookStory = false }: {
     <header>
       {fromBookStory ? <>
         {book && <strong>{book.title}</strong>}
-        <div className="bk-story-record-date">{date}{pages}</div>
+        <div className="bk-story-record-date">{date}{pages && <span className="bk-story-record-page">
+          {storyLastPage != null ? `(${storyLastPage.toLocaleString("ko-KR")}쪽 읽음)` : pageLabel}
+        </span>}</div>
         {slides.length > 0 && <span className="bk-story-record-label">{photos.length > 0 ? "사진 기록" : "그림 기록"}</span>}
-        <RecordActions record={record} editUrl={editUrl} />
+        <RecordActions record={record} editUrl={editUrl} fromBookStory />
       </> : <div className="bk-journal-record-meta">
         <Link to={editUrl} className="bk-journal-record-title">
           <span aria-hidden="true">📔</span><span>{book?.title ?? "독서 기록 수정"}</span>
         </Link>
         {journalPageLabel && <span className="bk-journal-page-bookmark">{journalPageLabel}</span>}
+        <RecordActions record={record} editUrl={editUrl} />
       </div>}
     </header>
     {attachments && emotion ? <div className="bk-journal-record-media">{attachments}{emotion}</div> : attachments}
-    {fromBookStory ? notes : (record.text || record.quote || (!attachments && emotion)) &&
+    {fromBookStory ? <>{notes}{emotion}</> : (record.text || record.quote || (!attachments && emotion)) &&
       <div className="bk-journal-record-notes">{notes}{!attachments && emotion}</div>}
-    {fromBookStory && record.mood && <p><img className="bk-reading-mood-icon" src={heartIcon} alt="" /> {record.mood}</p>}
     {tags.length > 0 && <footer className="bk-story-record-footer">
       <ul aria-label="감상 태그">{tags.map((tag, index) => <li key={index}>{tag}</li>)}</ul>
     </footer>}
@@ -721,7 +724,7 @@ export function BookStory({ book, library, progress, onClose }: {
   const [savingFavorite, setSavingFavorite] = useState(false);
   const records = data.records.filter((record) => record.book_id === id).sort((a, b) => b.day.localeCompare(a.day));
   const days = [...new Set(records.filter((item) => item.last_page || item.page_ranges?.length).map((item) => item.day))].reverse();
-  const reviews = records.filter((item) => item.mood || hasReflection(item));
+  const reviews = records;
   const recordLink = <Link className="bk-chip bk-story-add-review" to={`/record/${book.id}`} state={{ fromBookStory: true }}>
     <span aria-hidden="true">+</span> 기록하기
   </Link>;
@@ -776,13 +779,13 @@ export function BookStory({ book, library, progress, onClose }: {
     {book.featured_slot !== null && <StoryRecommendation key={book.id} book={book} />}
     <section className="bk-story-reviews">
       <header>
-        <h3><img src={journalIcon} alt="" />독서감상</h3>
+        <h3><img src={journalIcon} alt="" />독서기록</h3>
         {reviews.length > 0 && recordLink}
       </header>
       {reviews.length ? reviews.map((record) => <ReadingCard key={record.id} record={record} fromBookStory />)
         : <div className="bk-story-empty">
           <span className="bk-story-quote-icon" aria-hidden="true">❞</span>
-          <strong>아직 작성된 독서감상이 없어요</strong>
+          <strong>아직 독서기록이 없어요</strong>
           {recordLink}
         </div>}
     </section>

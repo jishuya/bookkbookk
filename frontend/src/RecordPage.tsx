@@ -176,7 +176,7 @@ function EditableTrack({ total, coverage, selection }: {
         })}
       </div>
     </div>
-    <small>{preview ? describeRanges([preview.range]) : "막대를 눌러 끝 쪽 조절 · 손잡이를 끌어 길이 조절"}</small>
+    {preview && <small>{describeRanges([preview.range])}</small>}
   </div>;
 }
 
@@ -265,18 +265,22 @@ export function RecordPage() {
   const { data } = useBookku();
   const book = data.books.find((item) => item.id === bookId);
   const editId = query.get("edit");
+  const requestedDay = query.get("day") ?? "";
+  const parsedDay = new Date(requestedDay + "T00:00:00Z");
+  const initialDay = /^\d{4}-\d{2}-\d{2}$/u.test(requestedDay) && requestedDay <= localDay() &&
+    Number.isFinite(parsedDay.getTime()) && parsedDay.toISOString().slice(0, 10) === requestedDay ? requestedDay : undefined;
   const record = editId ? data.records.find((item) => item.id === editId && item.book_id === bookId) : undefined;
   if (!book || (editId && !record)) return <MissingBook />;
   const recordIndex = record ? data.records.indexOf(record) : -1;
   const hasPage = (item: Reading) => item.book_id === book.id && item.last_page !== null;
   const previous = record ? data.records.slice(recordIndex + 1).find(hasPage)?.last_page ?? 0 : book.current_page;
   const following = record ? data.records.slice(0, recordIndex).reverse().find(hasPage)?.last_page : null;
-  return <Editor key={record?.id ?? book.id} book={book} record={record} minimumPage={previous}
+  return <Editor key={record?.id ?? book.id} book={book} record={record} initialDay={initialDay} minimumPage={previous}
     lastAllowedPage={following ?? book.total_pages ?? maximumBookPages} mode={query.get("mode")} />;
 }
 
-function Editor({ book, record, minimumPage, lastAllowedPage, mode }: {
-  book: Book; record?: Reading; minimumPage: number; lastAllowedPage: number; mode: string | null;
+function Editor({ book, record, initialDay, minimumPage, lastAllowedPage, mode }: {
+  book: Book; record?: Reading; initialDay?: string; minimumPage: number; lastAllowedPage: number; mode: string | null;
 }) {
   const { data, save } = useBookku();
   const { toast, showAlert, askConfirm } = useFeedback();
@@ -299,7 +303,7 @@ function Editor({ book, record, minimumPage, lastAllowedPage, mode }: {
   const [reopenStart, setReopenStart] = useState<string>();
   const reopening = reopenStart !== undefined;
   const [finishBook, setFinishBook] = useState(false);
-  const [readOn, setReadOn] = useState(record?.day ?? today);
+  const [readOn, setReadOn] = useState(record?.day ?? initialDay ?? today);
   const [ranges, setRanges] = useState<{ key: number; first?: string; last: string; autoLast?: boolean }[]>(() => record?.page_ranges?.length
     ? record.page_ranges.map(([first, last], key) => ({ key, first: String(first), last: String(last) }))
     : [{ key: 0, first: undefined, last: "" }]);
@@ -625,7 +629,6 @@ function Editor({ book, record, minimumPage, lastAllowedPage, mode }: {
           ? `저장하면 기존 기록에서 마지막 ${book.total_pages}쪽을 제외하고 완독을 해제해요.`
           : "저장하면 완독을 해제해요."}</small>}
         {duplicatePages > 0 && <small>이미 기록한 {duplicatePages}쪽은 추가 분량에서 제외했어요.</small>}
-        {addedPages > 0 && <strong className="bk-review-added" aria-live="polite">+{addedPages}쪽 읽음</strong>}
         {book.total_pages !== null ? <ProgressMeter book={book} coverage={coverage} pages={progress}
           selection={usesRanges && !locked && !saving && preview.length === drafts.length && preview.length > 0 ? {
             saved: savedRanges, drafts: mergedPreview, onResize: resizeRanges,

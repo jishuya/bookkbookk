@@ -1290,6 +1290,48 @@ button.bk-story-feature-note[data-quote="true"]::after { content: close-quote; }
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+.bk-story-note-wrap { min-width: 0; }
+.bk-story-note-wrap:not(.is-expanded) > .bk-note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.bk-story-note-toggle {
+  display: -webkit-box;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  cursor: pointer;
+}
+.bk-story-note-wrap.is-expanded .bk-story-note-toggle {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+.bk-story-note-wrap.is-expanded .bk-story-note-toggle {
+  color: inherit;
+}
+.bk-story-mood-stamp {
+  position: absolute;
+  inset: auto .7rem .65rem auto;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: #fff0e4;
+  box-shadow: 0 1px 4px #59321924;
+  pointer-events: none;
+}
+.bk-story-mood-stamp .bk-journal-record-mood { width: 1.65rem; height: 1.65rem; }
+.bk-reading-card:has(> .bk-story-mood-stamp) { position: relative; padding-bottom: 3.4rem; }
 .bk-story-attachments { border-radius: .5rem; }
 .bk-story-attachments button {
   display: block;
@@ -2420,6 +2462,7 @@ button.bk-story-total-pages-value:enabled { cursor: pointer; }
 .bk-registration-preview-title {
   display: block;
   margin-block-end: .28rem;
+  font-size: var(--text-base);
 }
 
 .bk-registration-preview[data-with-cover="true"] .bk-registration-cover {
@@ -2500,6 +2543,7 @@ button.bk-story-total-pages-value:enabled { cursor: pointer; }
 .bk-review-note-heading {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
 }
 .bk-review-prompts-panel { margin-bottom: .5rem; }
 .bk-review-prompts {
@@ -3065,7 +3109,6 @@ button.bk-story-total-pages-value:enabled { cursor: pointer; }
 }
 .bk-review-progress { display: grid; gap: .5rem; min-width: 0; }
 .bk-review-progress .bk-review-page-row { flex-wrap: wrap; }
-.bk-review-added { color: #9d411b; font-size: var(--text-sm); }
 .bk-review-meter { font-variant-numeric: tabular-nums; }
 .bk-review-page-value {
   display: flex;

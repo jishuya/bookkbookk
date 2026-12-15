@@ -98,7 +98,7 @@ export function Journal() {
           </h2>
           {selectedPages > 0 && <p>총 {selectedPages.toLocaleString("ko-KR")}쪽 읽음</p>}
         </div>
-        <Link className="bk-journal-add" to="/record" aria-label="기록 추가">+</Link>
+        <Link className="bk-journal-add" to={`/record?day=${selected}`} aria-label="기록 추가">+</Link>
       </header>
       {entries.length > 0 ? entries.map((record) => <ReadingCard key={record.id}
         record={record} book={data.books.find((book) => book.id === record.book_id)} />)

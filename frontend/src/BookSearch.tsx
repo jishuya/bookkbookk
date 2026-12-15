@@ -297,7 +297,7 @@ export function LibraryBookDetailsContent({ isbn, showAlternateCover, details, f
       </div>
     </dl>}
     {(registration || cover || description) && <div className="bk-registration-preview" data-with-cover={!!cover && !!description}>
-      {registration && <strong className="overlay-subtitle bk-registration-preview-title">책 표지</strong>}
+      {registration && <strong className="overlay-subtitle bk-registration-preview-title">책소개</strong>}
       {cover && <div className="bk-registration-cover">{cover}{coverCredit}</div>}
       {description}
       {registration?.coverActions(!!cover)}

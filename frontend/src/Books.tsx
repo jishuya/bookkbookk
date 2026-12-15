@@ -270,15 +270,15 @@ function RecordActions({ record, editUrl, fromBookStory = false }: { record: Rea
 
   async function removeRecord() {
     closeActions();
-    const confirmed = await askConfirm({
-      title: "이 독서 기록을 삭제할까요?",
-      message: "이 기록의 쪽수와 감상, 첨부가 삭제돼요. 다른 기록과 책은 남아요.",
-      confirmText: "삭제",
-      danger: true,
-    });
-    if (!confirmed) return;
-    setDeleting(true);
     try {
+      const confirmed = await askConfirm({
+        title: "이 독서 기록을 삭제할까요?",
+        message: "이 기록의 쪽수와 감상, 첨부가 삭제돼요. 다른 기록과 책은 남아요.",
+        confirmText: "삭제",
+        danger: true,
+      });
+      if (!confirmed) return;
+      setDeleting(true);
       await save("records/remove", { id: record.id, book: record.book_id });
       toast.success("독서 기록을 삭제했어요.");
     } catch (cause) {
@@ -303,13 +303,13 @@ function RecordActions({ record, editUrl, fromBookStory = false }: { record: Rea
     </button>
     {open && <div id={actionsId} className="bk-story-record-action-list">
       <Link to={editUrl} state={fromBookStory ? { fromBookStory: true } : undefined}>수정하기</Link>
-      <button type="button" onClick={() => void removeRecord()}>삭제하기</button>
+      <button type="button" disabled={deleting} onClick={() => void removeRecord()}>삭제하기</button>
     </div>}
   </div>;
 }
 
-export function ReadingCard({ record, book, fromBookStory = false }: {
-  record: Reading; book?: Book; fromBookStory?: boolean;
+export function ReadingCard({ record, book, fromBookStory = false, showBookTitle = false }: {
+  record: Reading; book?: Book; fromBookStory?: boolean; showBookTitle?: boolean;
 }) {
   const [zoom, setZoom] = useState<{ source: string; label: string }>();
   const [noteExpanded, setNoteExpanded] = useState(false);
@@ -356,20 +356,23 @@ export function ReadingCard({ record, book, fromBookStory = false }: {
     key={slides.map(({ label }) => label).join(",")} slides={slides} />;
   return <article id={`reading-${record.id}`} className="bk-card bk-reading-card">
     <header>
-      {fromBookStory ? <>
-        {book && <strong>{book.title}</strong>}
-        <div className="bk-story-record-date">{date}{pages && <span className="bk-story-record-page">
-          {storyLastPage != null ? `(${storyLastPage.toLocaleString("ko-KR")}쪽 읽음)` : pageLabel}
-        </span>}</div>
-        {slides.length > 0 && <span className="bk-story-record-label">{photos.length > 0 ? "사진 기록" : "그림 기록"}</span>}
-        <RecordActions record={record} editUrl={editUrl} fromBookStory />
-      </> : <div className="bk-journal-record-meta">
+      {fromBookStory ?
+        <div className="bk-story-record-heading">
+          {showBookTitle && book && <span className="bk-story-record-title-text">{book.title}</span>}
+          <div className="bk-story-record-meta-line">
+            <div className="bk-story-record-date">{date}{pages && <span className="bk-story-record-page">
+              {storyLastPage != null ? `(${storyLastPage.toLocaleString("ko-KR")}쪽 읽음)` : pageLabel}
+            </span>}</div>
+          </div>
+        </div>
+      : <div className="bk-journal-record-meta">
         <Link to={editUrl} className="bk-journal-record-title">
           <span aria-hidden="true">📔</span><span>{book?.title ?? "독서 기록 수정"}</span>
         </Link>
         {journalPageLabel && <span className="bk-journal-page-bookmark">{journalPageLabel}</span>}
-        <RecordActions record={record} editUrl={editUrl} />
+        <div className="bk-story-record-meta-line"><div className="bk-story-record-date">{date}{pages}</div></div>
       </div>}
+      <RecordActions record={record} editUrl={editUrl} fromBookStory={fromBookStory} />
     </header>
     {attachments && emotion ? <div className="bk-journal-record-media">{attachments}{emotion}</div> : attachments}
     {fromBookStory ? <>{notes}{emotion}</> : (record.text || record.quote || (!attachments && emotion)) &&
@@ -934,6 +937,9 @@ export function matchesBookSearch(book: Book, query: string) {
 function ReadingBookPicker({ onClose }: { onClose: () => void }) {
   const { data } = useBookku();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedDay = searchParams.get("day");
+  const recordSuffix = requestedDay ? `?day=${encodeURIComponent(requestedDay)}` : "";
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<typeof readingStatuses[number]["id"]>("all");
@@ -959,11 +965,11 @@ function ReadingBookPicker({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="bk-choose-list bk-reading-list" key={filter + ":" + query}>
-        {books.map((book) => <ReadingBookRow key={book.id} book={book} to={`/record/${book.id}`} />)}
+        {books.map((book) => <ReadingBookRow key={book.id} book={book} to={`/record/${book.id}${recordSuffix}`} />)}
         {!books.length && <p role="status">{data.books.length ? "조건에 맞는 책이 없어요." : "오늘 읽은 책을 먼저 등록해요."}</p>}
       </div>
     </Overlay>
-    {adding && <NewBook onClose={() => setAdding(false)} onSaved={(id) => navigate("/record/" + id, { replace: true })} />}
+    {adding && <NewBook onClose={() => setAdding(false)} onSaved={(id) => navigate(`/record/${id}${recordSuffix}`, { replace: true })} />}
   </>;
 }
 

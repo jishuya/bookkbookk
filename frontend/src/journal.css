@@ -40,11 +40,9 @@
 .bk-journal-sprout { width: 1.55rem; height: 1.55rem; margin-inline-end: .25rem; object-fit: contain; }
 
 .bk-journal-entries {
+  display: grid;
+  gap: .5rem;
   min-width: 0;
-  border: 1px solid var(--journal-border);
-  border-radius: 1rem;
-  background: var(--journal-paper);
-  box-shadow: 0 3px 7px #80512912;
 }
 .bk-journal-calendar header,
 .bk-journal-month-nav,
@@ -132,50 +130,28 @@
 .bk-journal-entries-heading {
   flex-wrap: nowrap;
   gap: .5rem;
-  padding: .4rem .55rem .4rem .75rem;
-  border-radius: calc(1rem - 1px) calc(1rem - 1px) 0 0;
-  background: var(--journal-selection);
+  padding: 0 .2rem;
 }
 .bk-journal-entries-label { min-width: 0; }
 .bk-journal-entries-label h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: .35rem;
   color: var(--journal-ink);
-  font-size: var(--text-base);
+  font-size: var(--text-lg);
   font-weight: 700;
 }
-.bk-journal-entries-label p {
-  margin: .1rem 0 0;
+.bk-journal-entries-label h2 img {
+  align-self: center;
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+}
+.bk-journal-pages-total {
   color: var(--journal-muted);
   font-size: var(--text-sm);
-}
-.bk-journal-add {
-  display: grid;
-  flex: none;
-  width: 2.75rem;
-  height: 2.75rem;
-  margin-inline-start: auto;
-  place-items: center;
-  border-radius: .75rem;
-  background: var(--journal-paper);
-  color: var(--journal-red);
-  font-size: 1.5rem;
-  line-height: 1;
-}
-.bk-journal-add:hover { background: #efd0bb; }
-.bk-journal-entries > .bk-reading-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: .55rem;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.bk-journal-entries > .bk-reading-card + .bk-reading-card {
-  border-block-start: 1px solid var(--journal-border);
-}
-.bk-journal-entries > .bk-reading-card > header {
-  display: block;
+  font-weight: 600;
 }
 .bk-journal-record-meta {
   display: grid;

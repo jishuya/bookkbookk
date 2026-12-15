@@ -6,6 +6,7 @@ import { homeIcons } from "./home-icons";
 import openBook from "./assets/bookku/reading/icons/stat-icon-open-book.webp";
 import bear from "./assets/bookku/stickers/bear.webp";
 import sprout from "./assets/bookku/stickers/sprout.webp";
+import journalIcon from "./assets/bookku/reading/icons/home-icon-journal.webp";
 import "./journal.css";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
@@ -90,18 +91,21 @@ export function Journal() {
         })}
       </div>
     </section>
-    <section className="bk-journal-entries" aria-labelledby="journal-entries">
+    <section className="bk-journal-entries bk-story-reviews" aria-labelledby="journal-entries">
       <header className="bk-journal-entries-heading">
         <div className="bk-journal-entries-label" aria-live="polite">
           <h2 id="journal-entries">
+            <img src={journalIcon} alt="" />
             <time dateTime={selected}>{number}월 {selectedDate.getUTCDate()}일</time>{" "}독서기록
+            {selectedPages > 0 && <span className="bk-journal-pages-total">· 총 {selectedPages.toLocaleString("ko-KR")}쪽</span>}
           </h2>
-          {selectedPages > 0 && <p>총 {selectedPages.toLocaleString("ko-KR")}쪽 읽음</p>}
         </div>
-        <Link className="bk-journal-add" to={`/record?day=${selected}`} aria-label="기록 추가">+</Link>
+        <Link className="bk-chip bk-story-add-review" to={`/record?day=${selected}`}>
+          <span aria-hidden="true">+</span> 기록하기
+        </Link>
       </header>
       {entries.length > 0 ? entries.map((record) => <ReadingCard key={record.id}
-        record={record} book={data.books.find((book) => book.id === record.book_id)} />)
+        record={record} book={data.books.find((book) => book.id === record.book_id)} fromBookStory showBookTitle />)
         : <div className="bk-journal-empty">
           <p>{selected === today ? "아직 오늘의 독서 기록이 없어요." : "이날 남긴 독서 기록이 없어요."}</p>
           {selected === today && <div className="bk-journal-empty-actions">
